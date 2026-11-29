@@ -141,16 +141,58 @@ export class GitHubAdapter implements ForgeAdapter {
     };
   }
 
+  private buildRepoNotFoundError(): ForgeError {
+    if (!this.token) {
+      return new ForgeError(
+        `Repository "${this.owner}/${this.repo}" not found or is private. Sign in with GitHub or provide a Personal Access Token with repository read access.`,
+        404,
+        'auth',
+      );
+    }
+    return new ForgeError(
+      `Repository "${this.owner}/${this.repo}" not found or your token lacks access to this private repository (verify repository permissions or "repo" scope).`,
+      404,
+      'not_found',
+    );
+  }
+
+  private async assertRepoAccessible(): Promise<void> {
+    try {
+      await this.requestJson<{ full_name?: string }>(
+        `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}`,
+      );
+    } catch (err) {
+      if (err instanceof ForgeError && err.status === 404) {
+        throw this.buildRepoNotFoundError();
+      }
+      throw err;
+    }
+  }
+
   async testConnection(branch?: string): Promise<RepoConnectionInfo> {
-    const { data: repoInfo } = await this.requestJson<{
+    let repoInfo: {
       full_name: string;
       default_branch: string;
       private: boolean;
       html_url?: string;
-    }>(`/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}`);
+    } | null = null;
+    try {
+      const res = await this.requestJson<{
+        full_name: string;
+        default_branch: string;
+        private: boolean;
+        html_url?: string;
+      }>(`/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}`);
+      repoInfo = res.data;
+    } catch (err) {
+      if (err instanceof ForgeError && err.status === 404) {
+        throw this.buildRepoNotFoundError();
+      }
+      throw err;
+    }
 
     if (!repoInfo) {
-      throw new ForgeError('Repository not found', 404, 'not_found');
+      throw this.buildRepoNotFoundError();
     }
 
     const targetBranch = branch?.trim() || repoInfo.default_branch;
@@ -167,14 +209,23 @@ export class GitHubAdapter implements ForgeAdapter {
     };
   }
 
-  async getHeadSha(branch: string): Promise<string | null> {
+  private async getHeadShaWithStatus(
+    branch: string,
+  ): Promise<{ sha: string | null; status: number }> {
     const encoded = encodeRefPath(branch);
     const res = await this.requestJson<{ object?: { sha?: string } }>(
       `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/git/ref/heads/${encoded}`,
       {},
       [404, 409],
     );
-    return res.data?.object?.sha ?? null;
+    return {
+      sha: res.data?.object?.sha ?? null,
+      status: res.status,
+    };
+  }
+
+  async getHeadSha(branch: string): Promise<string | null> {
+    return (await this.getHeadShaWithStatus(branch)).sha;
   }
 
   async readBookmarkFiles(
@@ -182,8 +233,11 @@ export class GitHubAdapter implements ForgeAdapter {
     rootDir: string,
   ): Promise<ReadBookmarkFilesResult> {
     const cleanRoot = normalizeRepoRootDir(rootDir);
-    const commitSha = await this.getHeadSha(branch);
+    const { sha: commitSha, status } = await this.getHeadShaWithStatus(branch);
     if (!commitSha) {
+      if (status !== 409) {
+        await this.assertRepoAccessible();
+      }
       return { commitSha: null, files: new Map(), fileShas: new Map() };
     }
 
@@ -455,6 +509,7 @@ export class GitHubAdapter implements ForgeAdapter {
 
     const baseSha = input.parentSha ?? (await this.getHeadSha(input.baseBranch));
     if (!baseSha) {
+      await this.assertRepoAccessible();
       throw new ForgeError(
         `Base branch "${input.baseBranch}" does not exist yet.`,
         404,

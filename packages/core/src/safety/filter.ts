@@ -159,6 +159,18 @@ export function isSafeHttpUrl(rawUrl?: string): boolean {
   }
 }
 
+export function isPrivateOrLocalUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const proto = parsed.protocol.toLowerCase();
+    if (proto !== 'http:' && proto !== 'https:') return false;
+    return isPrivateOrLocalHostname(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export interface UrlSafetyResult {
   allowed: boolean;
   reason?: SkippedUrlReason;
@@ -189,29 +201,25 @@ export function inspectUrlSafety(
 
   const protocol = parsed.protocol.toLowerCase();
   if (protocol !== 'http:' && protocol !== 'https:') {
-    if (cfg.filterPrivateUrls) {
-      return {
-        allowed: false,
-        reason: 'non-public-scheme',
-        detail: `Disallowed URL scheme "${protocol}"`,
-        cleanedUrl: rawUrl,
-        normalizedUrl: rawUrl,
-        wasCleaned: false,
-      };
-    }
+    return {
+      allowed: false,
+      reason: 'non-public-scheme',
+      detail: `Disallowed URL scheme "${protocol}"`,
+      cleanedUrl: rawUrl,
+      normalizedUrl: rawUrl,
+      wasCleaned: false,
+    };
   }
 
-  if (cfg.filterPrivateUrls && (protocol === 'http:' || protocol === 'https:')) {
-    if (isPrivateOrLocalHostname(parsed.hostname)) {
-      return {
-        allowed: false,
-        reason: 'private-host',
-        detail: `Private or local host "${parsed.hostname}"`,
-        cleanedUrl: rawUrl,
-        normalizedUrl: rawUrl,
-        wasCleaned: false,
-      };
-    }
+  if (cfg.filterPrivateUrls && isPrivateOrLocalHostname(parsed.hostname)) {
+    return {
+      allowed: false,
+      reason: 'private-host',
+      detail: `Private or local host "${parsed.hostname}"`,
+      cleanedUrl: rawUrl,
+      normalizedUrl: rawUrl,
+      wasCleaned: false,
+    };
   }
 
   if (cfg.filterCredentials) {

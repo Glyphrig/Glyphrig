@@ -205,7 +205,7 @@
             </fieldset>
 
             <fieldset class="fieldset">
-              <legend>Sync Cadence &amp; Public Safety Rails</legend>
+              <legend>Sync Cadence &amp; Safety Rails</legend>
               <div class="field">
                 <label for="f-syncmode">Sync Mode</label>
                 <select id="f-syncmode">
@@ -236,9 +236,14 @@
               </div>
 
               <label class="checkbox-row">
-                <input id="s-private" type="checkbox" checked />
-                <span>Skip non-public URLs (<code>localhost</code>, LAN IPs, <code>*.local</code>, <code>file://</code>, <code>chrome://</code>)</span>
+                <input id="s-allow-private" type="checkbox" />
+                <span>
+                  Allow unsafe / private network URLs (<code>10.x.x.x</code>, <code>127.x.x.1</code>,
+                  <code>localhost</code>, <code>192.168.x.x</code>, <code>172.16–31.x.x</code>,
+                  <code>*.local</code>) &mdash; <strong>private repositories only</strong>
+                </span>
               </label>
+              <div id="private-urls-warning" class="status-banner is-warn safety-warning-banner" role="alert" hidden></div>
               <label class="checkbox-row">
                 <input id="s-creds" type="checkbox" checked />
                 <span>Skip URLs with embedded credentials or secret params (<code>token=</code>, <code>api_key=</code>)</span>
@@ -251,6 +256,9 @@
                 <input id="s-preview" type="checkbox" checked />
                 <span>Require dry-run preview before the initial commit of a profile</span>
               </label>
+              <p class="small muted">
+                Dangerous schemes (<code>javascript:</code>, <code>file://</code>, <code>chrome://</code>, <code>data:</code>) are always blocked.
+              </p>
             </fieldset>
 
             <p id="form-feedback" class="small" aria-live="polite"></p>

@@ -149,6 +149,7 @@ export interface ProfileConfig {
   instanceUrl?: string;
   owner: string;
   repo: string;
+  repoPrivate?: boolean;
   branch: string;
   rootDir: string;
   accountId?: string;

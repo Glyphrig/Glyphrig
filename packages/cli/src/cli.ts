@@ -350,11 +350,15 @@ program
   .description('Validate glyphrig.config.yaml and bookmarks/**/README.md files')
   .option('-i, --input <dir>', 'Bookmarks root directory', 'bookmarks')
   .option('-c, --config <file>', 'Path to glyphrig.config.yaml')
+  .option('--allow-private-urls', 'Allow private/local network URLs (10.x.x.x, 127.x.x.1, localhost) for private repos')
   .option('--comment-markdown', 'Print a Markdown PR review summary to stdout', false)
-  .action(async (opts) => {
+  .action(async (opts, cmd: Command) => {
     const report = await validateBookmarksRepo({
       inputDir: opts.input,
       configPath: opts.config,
+      ...(cmd.getOptionValueSource('allowPrivateUrls') === 'cli'
+        ? { allowPrivateUrls: Boolean(opts.allowPrivateUrls) }
+        : {}),
     });
 
     if (opts.commentMarkdown) {
@@ -395,8 +399,9 @@ program
   )
   .option('--folder <path>', 'Import into a subfolder path (e.g. imported/raindrop)')
   .option('--user <handle>', 'Attribute imported bookmarks to this contributor username')
+  .option('--allow-private-urls', 'Allow private/local network URLs (10.x.x.x, 127.x.x.1, localhost) for private repos')
   .option('--dry-run', 'Preview import counts without writing files', false)
-  .action(async (file: string, opts) => {
+  .action(async (file: string, opts, cmd: Command) => {
     const res = await importBookmarksFromFile({
       sourceFile: file,
       inputDir: opts.input,
@@ -404,6 +409,9 @@ program
       format: opts.format as ImportFormat,
       targetFolder: opts.folder,
       user: opts.user,
+      ...(cmd.getOptionValueSource('allowPrivateUrls') === 'cli'
+        ? { allowPrivateUrls: Boolean(opts.allowPrivateUrls) }
+        : {}),
       dryRun: Boolean(opts.dryRun),
     });
     console.log(

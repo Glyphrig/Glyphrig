@@ -690,6 +690,7 @@ export interface ImportBookmarksOptions {
   targetFolder?: string;
   user?: string;
   dryRun?: boolean;
+  allowPrivateUrls?: boolean;
 }
 
 export interface ImportBookmarksResult {
@@ -716,12 +717,15 @@ export async function importBookmarksFromFile(
   );
 
   let autoTagRules: AutoTagRule[] = [];
+  let configAllowPrivateUrls = false;
   try {
     const cfgRes = await loadGlyphrigConfig({ configPath: options.configPath, cwd });
     autoTagRules = cfgRes.config.enrichment.autoTagRules ?? [];
+    configAllowPrivateUrls = Boolean(cfgRes.config.safety?.allowPrivateUrls);
   } catch {
     // Allow importing before glyphrig.config.yaml exists
   }
+  const allowPrivateUrls = options.allowPrivateUrls ?? configAllowPrivateUrls;
 
   let existingFiles = new Map<string, string>();
   try {
@@ -793,7 +797,9 @@ export async function importBookmarksFromFile(
   let skippedUnsafe = 0;
 
   for (const rec of records) {
-    const safety = inspectUrlSafety(rec.url);
+    const safety = inspectUrlSafety(rec.url, {
+      filterPrivateUrls: !allowPrivateUrls,
+    });
     if (!safety.allowed) {
       skippedUnsafe++;
       continue;

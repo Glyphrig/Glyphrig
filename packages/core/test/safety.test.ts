@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SAFETY_CONFIG,
   inspectUrlSafety,
+  isPrivateOrLocalUrl,
   normalizeUrl,
   sanitizeBookmarkTree,
   stripTrackingParams,
@@ -99,5 +100,59 @@ describe('URL sanitizer and safety rails', () => {
     expect(cleanedUrls[0]?.cleanedUrl).toBe('https://astro.build/blog/');
     expect(tree.root.bookmarks).toHaveLength(1);
     expect(tree.root.bookmarks[0]?.url).toBe('https://astro.build/blog/');
+  });
+
+  it('allows private/local HTTP(S) URLs when filterPrivateUrls is false while still blocking unsafe schemes and secrets', () => {
+    const allowedPrivate = [
+      'http://10.0.0.5:8080/dashboard',
+      'http://10.255.0.1/',
+      'http://127.0.0.1:3000',
+      'http://127.0.1.1:8080',
+      'http://localhost:5173',
+      'http://192.168.1.1/',
+      'http://172.16.4.2/',
+      'http://router.local/',
+      'http://[::1]:5173/',
+    ];
+    for (const url of allowedPrivate) {
+      const check = inspectUrlSafety(url, {
+        ...DEFAULT_SAFETY_CONFIG,
+        filterPrivateUrls: false,
+      });
+      expect(check.allowed, `Expected ${url} to be allowed when opt-in enabled`).toBe(true);
+      expect(isPrivateOrLocalUrl(url)).toBe(true);
+    }
+
+    expect(isPrivateOrLocalUrl('https://astro.build')).toBe(false);
+    expect(isPrivateOrLocalUrl('javascript:alert(1)')).toBe(false);
+
+    for (const badScheme of [
+      'javascript:alert(1)',
+      'file:///etc/passwd',
+      'chrome://extensions',
+      'about:config',
+      'data:text/html,hi',
+    ]) {
+      const check = inspectUrlSafety(badScheme, {
+        ...DEFAULT_SAFETY_CONFIG,
+        filterPrivateUrls: false,
+      });
+      expect(check.allowed, `Expected scheme ${badScheme} to remain blocked`).toBe(false);
+      expect(check.reason).toBe('non-public-scheme');
+    }
+
+    expect(
+      inspectUrlSafety('https://alice:secret@10.0.0.5/', {
+        ...DEFAULT_SAFETY_CONFIG,
+        filterPrivateUrls: false,
+      }).reason,
+    ).toBe('embedded-credentials');
+
+    expect(
+      inspectUrlSafety('http://10.0.0.5/?token=abc', {
+        ...DEFAULT_SAFETY_CONFIG,
+        filterPrivateUrls: false,
+      }).reason,
+    ).toBe('sensitive-query-param');
   });
 });

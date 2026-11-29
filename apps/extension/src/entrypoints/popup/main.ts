@@ -1,4 +1,4 @@
-import { isSafeHttpUrl, type SyncMode, type SyncResult } from '@glyphrig/core';
+import { isPrivateOrLocalUrl, isSafeHttpUrl, type SyncMode, type SyncResult } from '@glyphrig/core';
 import { browser } from 'wxt/browser';
 import type {
   ExtensionMessage,
@@ -47,6 +47,7 @@ const qsNoteInput = document.getElementById('qs-note') as HTMLInputElement;
 const qsTagsInput = document.getElementById('qs-tags') as HTMLInputElement;
 const qsTagSuggestions = document.getElementById('qs-tag-suggestions')!;
 const qsReadonlyHint = document.getElementById('qs-readonly-hint')!;
+const qsPrivateHint = document.getElementById('qs-private-hint')!;
 const qsSubmitBtn = document.getElementById('btn-quick-save') as HTMLButtonElement;
 
 let currentState: ExtensionStatePayload | null = null;
@@ -220,6 +221,21 @@ function renderActiveTabSection(state: ExtensionStatePayload): void {
 
   const isReadOnly = active.syncMode === 'subscribe-only';
   qsReadonlyHint.hidden = !isReadOnly;
+
+  const isLocalUrl = isPrivateOrLocalUrl(activeTabUrl);
+  if (!isReadOnly && isLocalUrl && active.safety.filterPrivateUrls) {
+    qsPrivateHint.hidden = false;
+    qsPrivateHint.textContent =
+      'Private/local URL (e.g. 10.x.x.x / 127.x.x.1 / localhost) is blocked by Safety Rails. Enable "Allow unsafe / private network URLs" in Settings for a private repo.';
+  } else if (!isReadOnly && isLocalUrl && !active.safety.filterPrivateUrls && active.repoPrivate === false) {
+    qsPrivateHint.hidden = false;
+    qsPrivateHint.textContent =
+      'Warning: Connected repo is PUBLIC! Saving a private/local URL will expose it publicly.';
+  } else {
+    qsPrivateHint.hidden = true;
+    qsPrivateHint.textContent = '';
+  }
+
   qsSubmitBtn.disabled = isReadOnly;
   qsSubmitBtn.textContent =
     active.syncMode === 'propose-pr' ? 'Save & Propose PR' : 'Save & Sync';
@@ -255,7 +271,7 @@ function render(state: ExtensionStatePayload): void {
   const lastLog = state.history.find((h) => h.profileId === active.id);
   const needsPreview = !snap && active.safety.previewFirstSync && active.syncMode !== 'subscribe-only';
 
-  repoLabel.textContent = `${active.forge}: ${active.owner}/${active.repo}`;
+  repoLabel.textContent = `${active.forge}: ${active.owner}/${active.repo}${active.repoPrivate === true ? ' (private)' : ''}`;
   folderLabel.textContent = `Folder: ${active.rootFolderTitle || active.rootFolderId} -> ${active.rootDir}/`;
   lastSyncLabel.textContent = snap
     ? `Last sync: ${new Date(snap.lastSyncedAt).toLocaleString()}`
@@ -290,6 +306,7 @@ function render(state: ExtensionStatePayload): void {
 
   if (active.siteUrl && isSafeHttpUrl(active.siteUrl)) {
     siteLink.href = active.siteUrl;
+    siteLink.textContent = active.repoPrivate === true ? 'Open Site' : 'Open Public Site';
     siteLink.hidden = false;
   } else {
     siteLink.removeAttribute('href');

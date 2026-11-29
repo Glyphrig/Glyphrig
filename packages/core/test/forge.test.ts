@@ -365,4 +365,123 @@ describe('Forge adapters', () => {
     });
     expect((await fjAdapter.getAuthenticatedUser()).username).toBe('carol-cb');
   });
+
+  it('throws clear private-repo errors on 404 across GitHub, GitLab, and Forgejo and handles empty private repos', async () => {
+    // GitHub: inaccessible private repo without token vs with token
+    const ghNoToken = createForgeAdapter({
+      forge: 'github',
+      owner: 'alice',
+      repo: 'secret-links',
+      token: '',
+      fetchFn: async () => jsonResponse({ message: 'Not Found' }, 404),
+    });
+    await expect(ghNoToken.readBookmarkFiles('main', 'bookmarks')).rejects.toThrow(
+      /not found or is private/i,
+    );
+    await expect(ghNoToken.testConnection('main')).rejects.toThrow(/not found or is private/i);
+
+    const ghBadToken = createForgeAdapter({
+      forge: 'github',
+      owner: 'alice',
+      repo: 'secret-links',
+      token: 'ghp_bad',
+      fetchFn: async () => jsonResponse({ message: 'Not Found' }, 404),
+    });
+    await expect(ghBadToken.readBookmarkFiles('main', 'bookmarks')).rejects.toThrow(
+      /token lacks access to this private repository/i,
+    );
+
+    // GitHub: accessible empty private repo (409 on git ref, 200 on repo metadata)
+    const ghEmptyPrivate = createForgeAdapter({
+      forge: 'github',
+      owner: 'alice',
+      repo: 'secret-links',
+      token: 'ghp_ok',
+      fetchFn: async (input) => {
+        const url = String(input);
+        if (url.endsWith('/git/ref/heads/main')) {
+          return jsonResponse({ message: 'Git Repository is empty.' }, 409);
+        }
+        return jsonResponse({
+          full_name: 'alice/secret-links',
+          default_branch: 'main',
+          private: true,
+        });
+      },
+    });
+    const ghConn = await ghEmptyPrivate.testConnection('main');
+    expect(ghConn.private).toBe(true);
+    expect(ghConn.branchExists).toBe(false);
+    const ghRead = await ghEmptyPrivate.readBookmarkFiles('main', 'bookmarks');
+    expect(ghRead.commitSha).toBeNull();
+    expect(ghRead.files.size).toBe(0);
+
+    // GitLab: inaccessible private project throws, accessible empty private project succeeds
+    const glInaccessible = createForgeAdapter({
+      forge: 'gitlab',
+      owner: 'alice',
+      repo: 'secret-links',
+      token: 'glpat_bad',
+      fetchFn: async () => jsonResponse({ message: '404 Project Not Found' }, 404),
+    });
+    await expect(glInaccessible.readBookmarkFiles('main', 'bookmarks')).rejects.toThrow(
+      /lacks access to this private project/i,
+    );
+
+    const glEmptyPrivate = createForgeAdapter({
+      forge: 'gitlab',
+      owner: 'alice',
+      repo: 'secret-links',
+      token: 'glpat_ok',
+      fetchFn: async (input) => {
+        const url = String(input);
+        if (url.includes('/repository/branches/')) {
+          return jsonResponse({ message: '404 Branch Not Found' }, 404);
+        }
+        return jsonResponse({
+          path_with_namespace: 'alice/secret-links',
+          default_branch: 'main',
+          visibility: 'private',
+        });
+      },
+    });
+    const glConn = await glEmptyPrivate.testConnection('main');
+    expect(glConn.private).toBe(true);
+    const glRead = await glEmptyPrivate.readBookmarkFiles('main', 'bookmarks');
+    expect(glRead.commitSha).toBeNull();
+
+    // Forgejo: inaccessible private repo throws, accessible empty private repo succeeds
+    const fjInaccessible = createForgeAdapter({
+      forge: 'forgejo',
+      owner: 'alice',
+      repo: 'secret-links',
+      token: '',
+      fetchFn: async () => jsonResponse({ message: 'Not Found' }, 404),
+    });
+    await expect(fjInaccessible.readBookmarkFiles('main', 'bookmarks')).rejects.toThrow(
+      /not found or is private/i,
+    );
+
+    const fjEmptyPrivate = createForgeAdapter({
+      forge: 'forgejo',
+      owner: 'alice',
+      repo: 'secret-links',
+      token: 'fj_ok',
+      fetchFn: async (input) => {
+        const url = String(input);
+        if (url.includes('/branches/')) {
+          return jsonResponse({ message: 'branch not found' }, 404);
+        }
+        return jsonResponse({
+          full_name: 'alice/secret-links',
+          default_branch: 'main',
+          private: true,
+        });
+      },
+    });
+    const fjConn = await fjEmptyPrivate.testConnection('main');
+    expect(fjConn.private).toBe(true);
+    const fjRead = await fjEmptyPrivate.readBookmarkFiles('main', 'bookmarks');
+    expect(fjRead.commitSha).toBeNull();
+  });
 });

@@ -368,17 +368,20 @@ export async function validateBookmarksRepo(options: {
   inputDir: string;
   configPath?: string;
   cwd?: string;
+  allowPrivateUrls?: boolean;
 }): Promise<ValidationReport> {
   const cwd = options.cwd ?? process.cwd();
   const errors: string[] = [];
   const warnings: string[] = [];
   const duplicates: CrossFolderDuplicate[] = [];
+  let configAllowPrivateUrls = false;
 
   try {
     const cfgRes = await loadGlyphrigConfig({
       configPath: options.configPath,
       cwd,
     });
+    configAllowPrivateUrls = Boolean(cfgRes.config.safety?.allowPrivateUrls);
     if (!cfgRes.configFound) {
       warnings.push('No glyphrig.config.yaml found; default settings will be used.');
     }
@@ -409,6 +412,7 @@ export async function validateBookmarksRepo(options: {
 
   let folderCount = 0;
   let bookmarkCount = 0;
+  const allowPrivateUrls = options.allowPrivateUrls ?? configAllowPrivateUrls;
   const foldersByUrl = new Map<string, { url: string; folders: Set<string> }>();
 
   try {
@@ -423,7 +427,9 @@ export async function validateBookmarksRepo(options: {
       const label = folder.path || 'root';
       for (const bm of folder.bookmarks) {
         bookmarkCount++;
-        const check = inspectUrlSafety(bm.url);
+        const check = inspectUrlSafety(bm.url, {
+          filterPrivateUrls: !allowPrivateUrls,
+        });
         if (!check.allowed) {
           warnings.push(
             `[${label}] "${bm.title}" (${bm.url}): ${check.detail ?? check.reason}`,

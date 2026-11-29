@@ -51,11 +51,11 @@ function defaultInstancePlaceholder(forge: ForgeKind): string {
 function tokenHintForForge(forge: ForgeKind): string {
   switch (forge) {
     case 'github':
-      return 'GitHub Fine-grained PAT with Contents: Read and write (or sign in via Device Flow above).';
+      return 'GitHub Fine-grained PAT with Contents: Read and write (grant access to the private repo if private), or sign in via Device Flow above.';
     case 'gitlab':
-      return 'GitLab Project or Personal Access Token with "write_repository" scope.';
+      return 'GitLab Project or Personal Access Token with "api" scope (or "read_api" for Subscribe-only; required for private repos).';
     case 'forgejo':
-      return 'Codeberg / Forgejo / Gitea Access Token with "repository:write" scope.';
+      return 'Codeberg / Forgejo / Gitea Access Token with "repository:write" scope (or "repository:read" for Subscribe-only; required for private repos).';
   }
 }
 
@@ -137,7 +137,8 @@ const syncModeSelect = document.getElementById('f-syncmode') as HTMLSelectElemen
 const autoSyncCheck = document.getElementById('f-autosync') as HTMLInputElement;
 const debounceInput = document.getElementById('f-debounce') as HTMLInputElement;
 const pullMinInput = document.getElementById('f-pull-min') as HTMLInputElement;
-const safetyPrivateCheck = document.getElementById('s-private') as HTMLInputElement;
+const allowPrivateUrlsCheck = document.getElementById('s-allow-private') as HTMLInputElement;
+const privateUrlsWarningEl = document.getElementById('private-urls-warning')!;
 const safetyCredsCheck = document.getElementById('s-creds') as HTMLInputElement;
 const safetyTrackingCheck = document.getElementById('s-tracking') as HTMLInputElement;
 const safetyPreviewCheck = document.getElementById('s-preview') as HTMLInputElement;
@@ -172,6 +173,7 @@ let oauthTokenExpiresAt: string | undefined;
 let oauthRefreshTokenExpiresAt: string | undefined;
 let oauthClientId: string | undefined;
 let verifiedUsername = '';
+let detectedRepoPrivate: boolean | undefined;
 let pendingPreviewProfileId: string | null = null;
 let activePollTimer: number | undefined;
 let devicePollGeneration = 0;
@@ -204,6 +206,28 @@ function setDeviceModalStatus(message: string, tone: 'info' | 'ok' | 'err'): voi
   deviceModalStatusEl.className = `status-banner is-${tone}`;
 }
 
+function renderPrivateUrlsWarning(): void {
+  if (!allowPrivateUrlsCheck.checked) {
+    privateUrlsWarningEl.hidden = true;
+    privateUrlsWarningEl.textContent = '';
+    return;
+  }
+  privateUrlsWarningEl.hidden = false;
+  if (detectedRepoPrivate === false) {
+    privateUrlsWarningEl.className = 'status-banner is-err safety-warning-banner';
+    privateUrlsWarningEl.textContent =
+      'Danger: The connected repository is PUBLIC! Allowing unsafe/private URLs (10.x.x.x, 127.x.x.1, localhost, LAN IPs) will expose internal network addresses publicly in Git. Switch to a private repository or uncheck this option.';
+  } else if (detectedRepoPrivate === true) {
+    privateUrlsWarningEl.className = 'status-banner is-warn safety-warning-banner';
+    privateUrlsWarningEl.textContent =
+      'Private repository verified: Private/local URLs (10.x.x.x, 127.x.x.1, localhost, LAN IPs) will be synced to this private repo. Do not publish this repository to a public static site (such as public GitHub Pages).';
+  } else {
+    privateUrlsWarningEl.className = 'status-banner is-warn safety-warning-banner';
+    privateUrlsWarningEl.textContent =
+      'Warning — Private repository required: Enabling unsafe/private URLs (10.x.x.x, 127.x.x.1, localhost, 192.168.x.x, *.local) commits internal network addresses to Git. Only use this with a private repository (click "Test Connection" to verify visibility).';
+  }
+}
+
 function renderVerifiedUsername(): void {
   verifiedUsernameEl.textContent = verifiedUsername
     ? `Attribution: @${verifiedUsername}`
@@ -226,7 +250,7 @@ function renderGitHubAccountSelect(): void {
     tokenInput.required = !isSubscribeOnly;
     if (isSubscribeOnly) {
       tokenHintEl.textContent =
-        'Optional for public repos in Subscribe-only mode — leave blank for anonymous read-only sync.';
+        'Optional for public repos in Subscribe-only mode; required for private repos.';
     }
     return;
   }
@@ -288,7 +312,7 @@ function renderGitHubAccountSelect(): void {
     removeGithubAccountBtn.hidden = true;
     if (isSubscribeOnly) {
       tokenHintEl.textContent =
-        'Optional for public repos in Subscribe-only mode — leave blank for anonymous read-only sync.';
+        'Optional for public repos in Subscribe-only mode; required for private repos.';
     }
     githubAccountHintEl.textContent = isSubscribeOnly
       ? 'Subscribe-only works without signing in for public repositories (or select an account for private repos).'
@@ -381,6 +405,7 @@ function loadProfileIntoForm(profile: ProfileConfig | null): void {
     oauthRefreshTokenExpiresAt = undefined;
     oauthClientId = undefined;
     verifiedUsername = defaultGithubAccount?.username ?? '';
+    detectedRepoPrivate = undefined;
     selectedFolderId = '';
     selectedFolderTitle = '';
     enabledCheck.checked = true;
@@ -388,7 +413,7 @@ function loadProfileIntoForm(profile: ProfileConfig | null): void {
     autoSyncCheck.checked = true;
     debounceInput.value = '60';
     pullMinInput.value = '15';
-    safetyPrivateCheck.checked = DEFAULT_SAFETY_CONFIG.filterPrivateUrls;
+    allowPrivateUrlsCheck.checked = !DEFAULT_SAFETY_CONFIG.filterPrivateUrls;
     safetyCredsCheck.checked = DEFAULT_SAFETY_CONFIG.filterCredentials;
     safetyTrackingCheck.checked = DEFAULT_SAFETY_CONFIG.stripTrackingParams;
     safetyPreviewCheck.checked = DEFAULT_SAFETY_CONFIG.previewFirstSync;
@@ -400,6 +425,7 @@ function loadProfileIntoForm(profile: ProfileConfig | null): void {
     forgeSelect.value = profile.forge;
     ownerInput.value = profile.owner;
     repoInput.value = profile.repo;
+    detectedRepoPrivate = profile.repoPrivate;
     branchInput.value = profile.branch || 'main';
     rootDirInput.value = profile.rootDir || 'bookmarks';
     instanceInput.value = profile.instanceUrl ?? '';
@@ -422,12 +448,13 @@ function loadProfileIntoForm(profile: ProfileConfig | null): void {
     autoSyncCheck.checked = profile.autoSync;
     debounceInput.value = String(profile.pushDebounceSeconds || 60);
     pullMinInput.value = String(profile.pullIntervalMinutes || 15);
-    safetyPrivateCheck.checked = profile.safety.filterPrivateUrls;
+    allowPrivateUrlsCheck.checked = !profile.safety.filterPrivateUrls;
     safetyCredsCheck.checked = profile.safety.filterCredentials;
     safetyTrackingCheck.checked = profile.safety.stripTrackingParams;
     safetyPreviewCheck.checked = profile.safety.previewFirstSync;
   }
   renderVerifiedUsername();
+  renderPrivateUrlsWarning();
   updateForgeUi();
   renderFolderPicker();
 }
@@ -475,6 +502,7 @@ function buildProfileFromForm(): ProfileConfig {
     ...(instanceUrl ? { instanceUrl } : {}),
     owner,
     repo,
+    ...(detectedRepoPrivate !== undefined ? { repoPrivate: detectedRepoPrivate } : {}),
     branch: branchInput.value.trim() || 'main',
     rootDir: rootDirInput.value.trim() || 'bookmarks',
     ...(usingSharedAccount ? { accountId: selectedAccountId } : {}),
@@ -494,7 +522,7 @@ function buildProfileFromForm(): ProfileConfig {
     pushDebounceSeconds: Math.max(30, Number(debounceInput.value) || 60),
     pullIntervalMinutes: Math.max(1, Number(pullMinInput.value) || 15),
     safety: {
-      filterPrivateUrls: safetyPrivateCheck.checked,
+      filterPrivateUrls: !allowPrivateUrlsCheck.checked,
       filterCredentials: safetyCredsCheck.checked,
       stripTrackingParams: safetyTrackingCheck.checked,
       previewFirstSync: safetyPreviewCheck.checked,
@@ -674,6 +702,32 @@ function renderPreviewModal(preview: DryRunPreviewPayload): void {
   pendingPreviewProfileId = preview.profileId;
   previewBodyEl.innerHTML = '';
 
+  if (preview.profileId === editingProfileId && typeof preview.repoPrivate === 'boolean') {
+    detectedRepoPrivate = preview.repoPrivate;
+    renderPrivateUrlsWarning();
+  }
+
+  if (
+    preview.privateUrlsToPush.length > 0 ||
+    (preview.allowPrivateUrls && preview.repoPrivate === false && preview.remoteCommitNeeded)
+  ) {
+    const warnBanner = document.createElement('div');
+    const isPublic = preview.repoPrivate === false;
+    warnBanner.className = `status-banner ${isPublic ? 'is-err' : 'is-warn'}`;
+    warnBanner.style.marginBottom = '10px';
+    if (isPublic) {
+      warnBanner.textContent =
+        preview.privateUrlsToPush.length > 0
+          ? `Danger: Target repository is PUBLIC and ${preview.privateUrlsToPush.length} private/local network URL(s) are queued to push! Switch to a private repository or uncheck "Allow unsafe / private network URLs" before confirming.`
+          : 'Warning: Target repository is PUBLIC while "Allow unsafe / private network URLs" is enabled.';
+    } else if (preview.repoPrivate === true) {
+      warnBanner.textContent = `Private repository confirmed: ${preview.privateUrlsToPush.length} private/local network URL(s) will be committed to your private repository.`;
+    } else {
+      warnBanner.textContent = `Warning: ${preview.privateUrlsToPush.length} private/local network URL(s) will be committed. Ensure this repository is private before confirming.`;
+    }
+    previewBodyEl.append(warnBanner);
+  }
+
   const intro = document.createElement('p');
   intro.textContent = `Preview for "${preview.profileName}" (${preview.commitSha ? `remote @ ${preview.commitSha.slice(0, 7)}` : 'empty remote branch'}):`;
   previewBodyEl.append(intro);
@@ -732,6 +786,13 @@ function renderPreviewModal(preview: DryRunPreviewPayload): void {
   );
 
   addSection(
+    'Private / Local Network URLs to Commit',
+    preview.privateUrlsToPush.map(
+      (b) => `[${b.folderPath || 'root'}] ${b.title} (${b.url})`,
+    ),
+  );
+
+  addSection(
     'Skipped Unsafe URLs',
     preview.skipped.map((s) => `${s.reason}: ${s.title} (${s.url})`),
   );
@@ -768,17 +829,28 @@ const clearVerifiedUsername = (): void => {
   renderVerifiedUsername();
 };
 
+const clearRepoVisibility = (): void => {
+  if (detectedRepoPrivate === undefined) return;
+  detectedRepoPrivate = undefined;
+  renderPrivateUrlsWarning();
+};
+
 forgeSelect.addEventListener('change', () => {
+  clearRepoVisibility();
   updateForgeUi();
   clearVerifiedUsername();
 });
 syncModeSelect.addEventListener('change', () => {
   updateForgeUi();
 });
+ownerInput.addEventListener('input', clearRepoVisibility);
+repoInput.addEventListener('input', clearRepoVisibility);
 instanceInput.addEventListener('input', () => {
+  clearRepoVisibility();
   renderGitHubAccountSelect();
   clearVerifiedUsername();
 });
+allowPrivateUrlsCheck.addEventListener('change', renderPrivateUrlsWarning);
 githubAccountSelect.addEventListener('change', () => {
   selectedAccountId = githubAccountSelect.value === '__pat__' ? '' : githubAccountSelect.value;
   if (selectedAccountId) {
@@ -948,6 +1020,7 @@ importConfigInput.addEventListener('change', async () => {
           : {}),
         owner: String(p.owner).trim(),
         repo: String(p.repo).trim(),
+        ...(typeof p.repoPrivate === 'boolean' ? { repoPrivate: p.repoPrivate } : {}),
         branch: typeof p.branch === 'string' && p.branch.trim() ? p.branch.trim() : 'main',
         rootDir: typeof p.rootDir === 'string' && p.rootDir.trim() ? p.rootDir.trim() : 'bookmarks',
         ...(p.accountId ? { accountId: String(p.accountId) } : {}),
@@ -1035,6 +1108,7 @@ document.getElementById('btn-test-conn')?.addEventListener('click', async () => 
       fullName: string;
       branchExists: boolean;
       defaultBranch: string;
+      private?: boolean;
       username?: string;
     }>({
       type: 'TEST_CONNECTION',
@@ -1053,10 +1127,14 @@ document.getElementById('btn-test-conn')?.addEventListener('click', async () => 
     });
     verifiedUsername = info.username ?? '';
     renderVerifiedUsername();
+    detectedRepoPrivate = typeof info.private === 'boolean' ? info.private : undefined;
+    renderPrivateUrlsWarning();
+    const visNote =
+      info.private === true ? ' [private repo]' : info.private === false ? ' [PUBLIC repo]' : '';
     const userNote = info.username ? ` (as @${info.username})` : '';
     connStatusEl.textContent = info.branchExists
-      ? `Connected to ${info.fullName}${userNote} (branch found).`
-      : `Connected to ${info.fullName}${userNote} (branch will be initialized on first sync).`;
+      ? `Connected to ${info.fullName}${visNote}${userNote} (branch found).`
+      : `Connected to ${info.fullName}${visNote}${userNote} (branch will be initialized on first sync).`;
   } catch (err) {
     connStatusEl.textContent = err instanceof Error ? err.message : 'Connection failed.';
   }

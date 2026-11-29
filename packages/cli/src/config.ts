@@ -125,6 +125,11 @@ const GlyphrigConfigSchema = z.object({
       },
     }),
   collaboration: CollaborationSchema.optional(),
+  safety: z
+    .object({
+      allowPrivateUrls: z.boolean().default(false),
+    })
+    .default({ allowPrivateUrls: false }),
 });
 
 export function normalizeSiteBase(rawBase?: string): string {
@@ -298,6 +303,7 @@ export async function loadGlyphrigConfig(
     },
     enrichment: parsed.enrichment,
     pwa: parsed.pwa,
+    safety: parsed.safety,
     ...(collaboration ? { collaboration } : {}),
   };
 

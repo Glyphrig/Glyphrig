@@ -110,10 +110,46 @@ export class ForgejoAdapter implements ForgeAdapter {
     };
   }
 
-  async testConnection(branch?: string): Promise<RepoConnectionInfo> {
-    const res = await this.request(
-      `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}`,
+  private buildRepoNotFoundError(): ForgeError {
+    if (!this.token) {
+      return new ForgeError(
+        `Repository "${this.owner}/${this.repo}" not found or is private. Provide an access token with repository read access.`,
+        404,
+        'auth',
+      );
+    }
+    return new ForgeError(
+      `Repository "${this.owner}/${this.repo}" not found or your token lacks access to this private repository (verify "repository:read" / "repository:write" scope).`,
+      404,
+      'not_found',
     );
+  }
+
+  private async assertRepoAccessible(): Promise<void> {
+    try {
+      await this.request(
+        `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}`,
+      );
+    } catch (err) {
+      if (err instanceof ForgeError && err.status === 404) {
+        throw this.buildRepoNotFoundError();
+      }
+      throw err;
+    }
+  }
+
+  async testConnection(branch?: string): Promise<RepoConnectionInfo> {
+    let res: Response;
+    try {
+      res = await this.request(
+        `/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}`,
+      );
+    } catch (err) {
+      if (err instanceof ForgeError && err.status === 404) {
+        throw this.buildRepoNotFoundError();
+      }
+      throw err;
+    }
     const repoInfo = (await res.json()) as {
       full_name: string;
       default_branch: string;
@@ -155,6 +191,7 @@ export class ForgejoAdapter implements ForgeAdapter {
     const cleanRoot = normalizeRepoRootDir(rootDir);
     const commitSha = await this.getHeadSha(branch);
     if (!commitSha) {
+      await this.assertRepoAccessible();
       return { commitSha: null, files: new Map(), fileShas: new Map() };
     }
 

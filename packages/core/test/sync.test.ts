@@ -404,6 +404,53 @@ describe('threeWayMerge & SyncEngine', () => {
     expect(adapter.files.has('bookmarks/dev/.archived/README.md')).toBe(false);
   });
 
+  it('syncs private 10.x and 127.x URLs round-trip when filterPrivateUrls is false while blocking unsafe schemes', async () => {
+    const adapter = new InMemoryForgeAdapter('sha-0', new Map());
+    const engine = new SyncEngine();
+
+    const localTree = treeFrom({
+      bookmarks: [
+        bm('Internal Router', 'http://10.0.0.1:8080', { order: 0 }),
+        bm('Local Dev App', 'http://127.0.0.1:3000/app', { order: 1 }),
+        bm('XSS', 'javascript:alert(1)', { order: 2 }),
+        bm('Browser Page', 'chrome://extensions', { order: 3 }),
+      ],
+    });
+
+    const res = await engine.sync({
+      adapter,
+      branch: 'main',
+      rootDir: 'bookmarks',
+      localTree,
+      snapshot: null,
+      currentUser: 'alice',
+      safety: {
+        filterPrivateUrls: false,
+      },
+    });
+
+    expect(res.committed).toBe(true);
+    expect(res.skipped).toHaveLength(2);
+    expect(res.skipped.every((s) => s.reason === 'non-public-scheme')).toBe(true);
+    const remoteMd = adapter.files.get('bookmarks/README.md')!;
+    expect(remoteMd).toContain('http://10.0.0.1:8080');
+    expect(remoteMd).toContain('http://127.0.0.1:3000/app');
+    expect(remoteMd).not.toContain('javascript:');
+    expect(remoteMd).not.toContain('chrome://');
+
+    const pullRes = await engine.sync({
+      adapter,
+      branch: 'main',
+      rootDir: 'bookmarks',
+      localTree: treeFrom({ bookmarks: [] }),
+      snapshot: null,
+      syncMode: 'subscribe-only',
+    });
+    const pulledUrls = pullRes.browserTargetTree.root.bookmarks.map((b) => b.url);
+    expect(pulledUrls).toContain('http://10.0.0.1:8080');
+    expect(pulledUrls).toContain('http://127.0.0.1:3000/app');
+  });
+
   it('supports contribute-only mode without pulling teammates links into browser or deleting them', async () => {
     const remoteTree = treeFrom({
       children: [

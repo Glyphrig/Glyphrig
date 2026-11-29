@@ -484,6 +484,16 @@ dialog.modal-device {
   color: var(--ink);
 }
 
+.status-banner.is-warn {
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  border-color: var(--warn);
+  color: var(--ink);
+}
+
+.safety-warning-banner {
+  margin: 4px 0 8px;
+}
+
 .status-banner.is-ok {
   background: color-mix(in srgb, var(--ok) 12%, transparent);
   border-color: var(--ok);

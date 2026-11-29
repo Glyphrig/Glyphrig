@@ -3,6 +3,7 @@ import {
   SyncEngine,
   createForgeAdapter,
   generateId,
+  isPrivateOrLocalUrl,
   refreshGitHubDeviceToken,
   type ProfileConfig,
   type SyncResult,
@@ -375,7 +376,7 @@ async function executeSync(
   profile: ProfileConfig,
   dryRun: boolean,
   trigger: SyncLogEntry['trigger'],
-): Promise<SyncResult> {
+): Promise<{ result: SyncResult; repoPrivate?: boolean }> {
   const resolvedProfile = resolveEffectiveProfile(profile, await getSharedAccounts());
   const syncMode = resolvedProfile.syncMode ?? 'two-way';
   const requiresToken = syncMode !== 'subscribe-only';
@@ -399,6 +400,8 @@ async function executeSync(
   const snapshot = snapshots[activeProfile.id] ?? null;
   const localTree = await readBrowserSubtree(activeProfile.rootFolderId);
 
+  let discoveredRepoPrivate = activeProfile.repoPrivate;
+
   const runSyncAttempt = async (targetProfile: ProfileConfig): Promise<SyncResult> => {
     const adapter = createForgeAdapter({
       forge: targetProfile.forge,
@@ -407,6 +410,20 @@ async function executeSync(
       repo: targetProfile.repo,
       token: targetProfile.token,
     });
+
+    if (dryRun) {
+      const repoInfo = await adapter.testConnection(targetProfile.branch).catch(() => null);
+      if (repoInfo && typeof repoInfo.private === 'boolean') {
+        discoveredRepoPrivate = repoInfo.private;
+        if (repoInfo.private !== targetProfile.repoPrivate) {
+          await updateProfiles((profiles) =>
+            profiles.map((p) =>
+              p.id === targetProfile.id ? { ...p, repoPrivate: repoInfo.private } : p,
+            ),
+          );
+        }
+      }
+    }
 
     let currentUser = targetProfile.username?.trim() || undefined;
     if (!currentUser && targetProfile.token) {
@@ -483,7 +500,7 @@ async function executeSync(
   }
 
   if (dryRun) {
-    return result;
+    return { result, repoPrivate: discoveredRepoPrivate };
   }
 
   if (result.localPatchNeeded) {
@@ -529,7 +546,31 @@ async function executeSync(
   });
 
   await recomputeGlobalBadge();
-  return result;
+  return { result, repoPrivate: discoveredRepoPrivate };
+}
+
+function collectPrivateUrlsToPush(
+  result: SyncResult,
+): Array<{ folderPath: string; title: string; url: string }> {
+  const seen = new Set<string>();
+  const out: Array<{ folderPath: string; title: string; url: string }> = [];
+  const pushIfPrivate = (folderPath: string, title: string, url: string) => {
+    if (!isPrivateOrLocalUrl(url)) return;
+    const key = `${folderPath}\0${url}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ folderPath, title, url });
+  };
+  for (const b of result.summary.addedBookmarks) {
+    pushIfPrivate(b.folderPath, b.title, b.url);
+  }
+  for (const b of result.summary.updatedBookmarks) {
+    pushIfPrivate(b.folderPath, b.title, b.url);
+  }
+  for (const b of result.summary.movedBookmarks) {
+    pushIfPrivate(b.toPath, b.title, b.url);
+  }
+  return out;
 }
 
 export async function runProfileDryRun(
@@ -541,13 +582,17 @@ export async function runProfileDryRun(
     if (!profile) {
       throw new Error('Sync profile not found.');
     }
-    const result = await executeSync(profile, true, 'manual');
+    const { result, repoPrivate } = await executeSync(profile, true, 'manual');
+    const privateUrlsToPush = collectPrivateUrlsToPush(result);
     return {
       profileId: profile.id,
       profileName: profile.name,
       commitSha: result.commitSha,
       remoteCommitNeeded: result.remoteCommitNeeded,
       localPatchNeeded: result.localPatchNeeded,
+      repoPrivate: repoPrivate ?? profile.repoPrivate,
+      allowPrivateUrls: !profile.safety.filterPrivateUrls,
+      privateUrlsToPush,
       summary: result.summary,
       skipped: result.skipped,
       conflicts: result.conflicts,
@@ -568,7 +613,8 @@ export async function runProfileSync(
       throw new Error('Sync profile not found.');
     }
     try {
-      return await executeSync(profile, false, trigger);
+      const { result } = await executeSync(profile, false, trigger);
+      return result;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       await appendHistory({

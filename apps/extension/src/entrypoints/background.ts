@@ -433,7 +433,21 @@ async function handleMessage(msg: ExtensionMessage): Promise<unknown> {
       };
 
       try {
-        return await runCheck(token);
+        const res = await runCheck(token);
+        if (msg.config.profileId && typeof res.private === 'boolean') {
+          await updateProfiles((existing) =>
+            existing.map((p) =>
+              p.id === msg.config.profileId &&
+              p.forge === msg.config.forge &&
+              (p.instanceUrl ?? '').trim() === (msg.config.instanceUrl ?? '').trim() &&
+              p.owner === msg.config.owner.trim() &&
+              p.repo === msg.config.repo.trim()
+                ? { ...p, repoPrivate: res.private }
+                : p,
+            ),
+          );
+        }
+        return res;
       } catch (err) {
         if (
           err instanceof ForgeError &&
@@ -442,7 +456,21 @@ async function handleMessage(msg: ExtensionMessage): Promise<unknown> {
           tempProfile.refreshToken
         ) {
           tempProfile = await ensureFreshGitHubProfile(tempProfile, true);
-          return await runCheck(tempProfile.token);
+          const res = await runCheck(tempProfile.token);
+          if (msg.config.profileId && typeof res.private === 'boolean') {
+            await updateProfiles((existing) =>
+              existing.map((p) =>
+                p.id === msg.config.profileId &&
+                p.forge === msg.config.forge &&
+                (p.instanceUrl ?? '').trim() === (msg.config.instanceUrl ?? '').trim() &&
+                p.owner === msg.config.owner.trim() &&
+                p.repo === msg.config.repo.trim()
+                  ? { ...p, repoPrivate: res.private }
+                  : p,
+              ),
+            );
+          }
+          return res;
         }
         throw err;
       }
@@ -515,6 +543,11 @@ async function handleMessage(msg: ExtensionMessage): Promise<unknown> {
       }
       const safety = inspectUrlSafety(msg.url, profile.safety);
       if (!safety.allowed) {
+        if (safety.reason === 'private-host') {
+          throw new Error(
+            `Blocked by safety rails: ${safety.detail || 'private/local host'}. For private repositories, enable "Allow unsafe / private network URLs" in Glyphrig Settings.`,
+          );
+        }
         throw new Error(`Blocked by safety rails: ${safety.detail || safety.reason}`);
       }
       const cleanUrl = safety.cleanedUrl;

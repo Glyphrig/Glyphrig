@@ -55,6 +55,9 @@ export interface SiteConfig {
     };
   };
   collaboration?: SiteCollaborationConfig;
+  safety?: {
+    allowPrivateUrls: boolean;
+  };
 }
 
 export interface EnrichedBookmark extends BookmarkEntry {

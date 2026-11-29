@@ -293,4 +293,66 @@ describe('link-health, Wayback lookup, digest, auto-tag & duplicate validation',
       buildSite({ cwd: dir, inputDir: bmDir, outDir: dir }),
     ).rejects.toThrow(/Refusing to delete/);
   });
+
+  it('supports safety.allowPrivateUrls in config for validation, import, and private static site builds', async () => {
+    const dir = await makeTempDir();
+    const bmDir = path.join(dir, 'bookmarks');
+    const outDir = path.join(dir, 'dist');
+    await fs.mkdir(bmDir, { recursive: true });
+    await fs.writeFile(
+      path.join(dir, 'glyphrig.config.yaml'),
+      `site:\n  title: Private Homelab\nsafety:\n  allowPrivateUrls: true\n`,
+      'utf8',
+    );
+
+    const src = path.join(dir, 'export.json');
+    await fs.writeFile(
+      src,
+      JSON.stringify([
+        { href: 'http://10.0.0.5:8080/proxmox', description: 'Proxmox', tags: 'homelab' },
+        { href: 'http://127.0.0.1:3000', description: 'Localhost Dev', tags: 'dev' },
+        { href: 'javascript:alert(1)', description: 'Bad Scheme', tags: 'xss' },
+        { href: 'http://10.0.0.5/api?token=secret', description: 'Secret Token', tags: 'sec' },
+      ]),
+      'utf8',
+    );
+
+    const imported = await importBookmarksFromFile({
+      sourceFile: src,
+      inputDir: bmDir,
+      cwd: dir,
+    });
+    expect(imported.added).toBe(2);
+    expect(imported.skippedUnsafe).toBe(2);
+
+    const md = await fs.readFile(path.join(bmDir, 'README.md'), 'utf8');
+    expect(md).toContain('http://10.0.0.5:8080/proxmox');
+    expect(md).toContain('http://127.0.0.1:3000');
+
+    const validation = await validateBookmarksRepo({
+      inputDir: bmDir,
+      cwd: dir,
+    });
+    expect(validation.valid).toBe(true);
+    expect(validation.warnings).toHaveLength(0);
+
+    // Explicitly passing allowPrivateUrls: false warns on private IPs
+    const strictValidation = await validateBookmarksRepo({
+      inputDir: bmDir,
+      cwd: dir,
+      allowPrivateUrls: false,
+    });
+    expect(strictValidation.warnings.length).toBeGreaterThanOrEqual(2);
+
+    const built = await buildSite({
+      cwd: dir,
+      inputDir: bmDir,
+      outDir,
+      noEnrich: true,
+    });
+    expect(built.bookmarkCount).toBe(2);
+    const indexHtml = await fs.readFile(path.join(outDir, 'index.html'), 'utf8');
+    expect(indexHtml).toContain('http://10.0.0.5:8080/proxmox');
+    expect(indexHtml).toContain('http://127.0.0.1:3000');
+  });
 });

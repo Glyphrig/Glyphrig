@@ -42,6 +42,9 @@ export interface DryRunPreviewPayload {
   commitSha: string | null;
   remoteCommitNeeded: boolean;
   localPatchNeeded: boolean;
+  repoPrivate?: boolean;
+  allowPrivateUrls: boolean;
+  privateUrlsToPush: Array<{ folderPath: string; title: string; url: string }>;
   summary: SyncDiffSummary;
   skipped: SkippedUrlRecord[];
   conflicts: ConflictRecord[];

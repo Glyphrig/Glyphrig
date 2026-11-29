@@ -21,14 +21,15 @@ function resolveGitLabBase(instanceUrl?: string): string {
 export class GitLabAdapter implements ForgeAdapter {
   readonly kind = 'gitlab' as const;
   private readonly apiBase: string;
+  private readonly fullPath: string;
   private readonly projectId: string;
   private readonly token: string;
   private readonly fetchFn: typeof fetch;
 
   constructor(config: ForgeAdapterConfig) {
     this.apiBase = resolveGitLabBase(config.instanceUrl);
-    const fullPath = `${config.owner.trim()}/${config.repo.trim()}`;
-    this.projectId = encodeURIComponent(fullPath);
+    this.fullPath = `${config.owner.trim()}/${config.repo.trim()}`;
+    this.projectId = encodeURIComponent(this.fullPath);
     this.token = config.token.trim();
     this.fetchFn = config.fetchFn ?? globalThis.fetch.bind(globalThis);
   }
@@ -102,8 +103,42 @@ export class GitLabAdapter implements ForgeAdapter {
     };
   }
 
+  private buildProjectNotFoundError(): ForgeError {
+    if (!this.token) {
+      return new ForgeError(
+        `Project "${this.fullPath}" not found or is private. Provide a GitLab token with "read_api" or "api" scope.`,
+        404,
+        'auth',
+      );
+    }
+    return new ForgeError(
+      `Project "${this.fullPath}" not found or your token lacks access to this private project (GitLab REST API requires "api" or "read_api" scope, not just "write_repository").`,
+      404,
+      'not_found',
+    );
+  }
+
+  private async assertRepoAccessible(): Promise<void> {
+    try {
+      await this.request(`/projects/${this.projectId}`);
+    } catch (err) {
+      if (err instanceof ForgeError && err.status === 404) {
+        throw this.buildProjectNotFoundError();
+      }
+      throw err;
+    }
+  }
+
   async testConnection(branch?: string): Promise<RepoConnectionInfo> {
-    const res = await this.request(`/projects/${this.projectId}`);
+    let res: Response;
+    try {
+      res = await this.request(`/projects/${this.projectId}`);
+    } catch (err) {
+      if (err instanceof ForgeError && err.status === 404) {
+        throw this.buildProjectNotFoundError();
+      }
+      throw err;
+    }
     const project = (await res.json()) as {
       path_with_namespace: string;
       default_branch: string;
@@ -145,6 +180,7 @@ export class GitLabAdapter implements ForgeAdapter {
     const cleanRoot = normalizeRepoRootDir(rootDir);
     const commitSha = await this.getHeadSha(branch);
     if (!commitSha) {
+      await this.assertRepoAccessible();
       return { commitSha: null, files: new Map(), fileShas: new Map() };
     }
 

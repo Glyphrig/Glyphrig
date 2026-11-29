@@ -50,6 +50,7 @@ const clientConfig = safeJsonForScript({
     : null,
   directEnabled,
   allowSuggestions,
+  allowPrivateUrls: Boolean(siteData.config.safety?.allowPrivateUrls),
   folders: foldersPayload,
   existingIndex,
   shareBaseUrl,
@@ -190,6 +191,7 @@ const clientConfig = safeJsonForScript({
         } | null;
         directEnabled: boolean;
         allowSuggestions: boolean;
+        allowPrivateUrls?: boolean;
         existingIndex: Record<
           string,
           { title: string; folderPath: string; folderTitle: string; savedBy: string[] }
@@ -315,7 +317,9 @@ const clientConfig = safeJsonForScript({
           statusEl.textContent = 'Enter a URL first to suggest a bookmark.';
           return;
         }
-        const safety = inspectUrlSafety(rawUrl);
+        const safety = inspectUrlSafety(rawUrl, {
+          filterPrivateUrls: !payload.allowPrivateUrls,
+        });
         if (!safety.allowed) {
           statusEl.className = 'status-error';
           statusEl.textContent = `Blocked unsafe URL: ${safety.detail || safety.reason}`;
@@ -349,7 +353,9 @@ const clientConfig = safeJsonForScript({
           .filter(Boolean);
         const token = tokenInput?.value.trim() || '';
 
-        const safety = inspectUrlSafety(rawUrl);
+        const safety = inspectUrlSafety(rawUrl, {
+          filterPrivateUrls: !payload.allowPrivateUrls,
+        });
         if (!safety.allowed) {
           statusEl.className = 'status-error';
           statusEl.textContent = `Blocked unsafe URL: ${safety.detail || safety.reason}`;
