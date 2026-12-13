@@ -5,6 +5,7 @@ export * from './markdown/serialize.js';
 export * from './safety/sanitize.js';
 export * from './safety/filter.js';
 export * from './rules/autotag.js';
+export * from './rules/tag-tree.js';
 export * from './invite.js';
 export * from './sync/diff.js';
 export * from './sync/merge.js';

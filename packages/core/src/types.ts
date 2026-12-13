@@ -45,6 +45,20 @@ export interface AutoTagRule {
   tags: string[];
 }
 
+export interface TaggingConfig {
+  generatedDir: string;
+  zones: string[];
+  uncategorizedFolder: string;
+  includeFlatTags: boolean;
+}
+
+export const DEFAULT_TAGGING_CONFIG: TaggingConfig = {
+  generatedDir: 'tags',
+  zones: [],
+  uncategorizedFolder: 'uncategorized',
+  includeFlatTags: true,
+};
+
 export interface GlyphrigGardenManifest {
   version: 1;
   title: string;

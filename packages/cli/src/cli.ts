@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -24,6 +25,8 @@ import {
   formatValidationPrComment,
   validateBookmarksRepo,
 } from './loader.js';
+import { startStudioServer } from './studio-server.js';
+import { syncTagFoldersInRepo } from './tags-sync.js';
 import { BUILTIN_THEMES, ejectDefaultTheme, scaffoldTheme } from './theme.js';
 
 const program = new Command();
@@ -498,6 +501,76 @@ program
     console.log(
       `${opts.write ? '' : '[dry-run] '}Applied ${res.rulesCount} rule(s): ${res.bookmarksUpdated} bookmark(s) updated across ${res.filesUpdated.length} file(s).`,
     );
+  });
+
+const tagsCmd = program
+  .command('tags')
+  .description('Manage materialized tag and zone subdirectories');
+
+tagsCmd
+  .command('sync')
+  .description('Materialize bookmarks/<generatedDir>/ folders from bookmark tags and configured zones')
+  .option('-i, --input <dir>', 'Bookmarks root directory', 'bookmarks')
+  .option('-c, --config <file>', 'Path to glyphrig.config.yaml')
+  .option('--dry-run', 'Preview generated/removed files without modifying disk', false)
+  .action(async (opts) => {
+    const res = await syncTagFoldersInRepo({
+      inputDir: opts.input,
+      configPath: opts.config,
+      dryRun: Boolean(opts.dryRun),
+    });
+    console.log(
+      `${opts.dryRun ? '[dry-run] ' : ''}Synced ${res.generatedDir}/ (${res.bookmarkCount} bookmark(s), ${res.zoneCount} zone(s), ${res.tagFolderCount} folder(s)): ${res.filesWritten.length} written, ${res.filesRemoved.length} removed.`,
+    );
+  });
+
+program
+  .command('up')
+  .description('Launch the local interactive Glyphrig Studio backend for tagging, zone organization, and Git sync')
+  .option('-i, --input <dir>', 'Bookmarks root directory', 'bookmarks')
+  .option('-c, --config <file>', 'Path to glyphrig.config.yaml')
+  .option('-p, --port <number>', 'Port to listen on', '4322')
+  .option('--host <host>', 'Host address to bind', '127.0.0.1')
+  .option('--no-open', 'Do not attempt to open a browser window automatically')
+  .action(async (opts) => {
+    const port = Number.parseInt(opts.port, 10) || 4322;
+    const running = await startStudioServer({
+      inputDir: opts.input,
+      configPath: opts.config,
+      host: String(opts.host || '127.0.0.1'),
+      port,
+    });
+    console.log(`Glyphrig Studio running at ${running.url}`);
+    console.log('Press Ctrl+C to stop.');
+
+    if (opts.open !== false) {
+      const opener =
+        process.platform === 'darwin'
+          ? 'open'
+          : process.platform === 'win32'
+            ? 'cmd'
+            : 'xdg-open';
+      const args =
+        process.platform === 'win32' ? ['/c', 'start', '', running.url] : [running.url];
+      try {
+        const child = spawn(opener, args, {
+          detached: true,
+          stdio: 'ignore',
+        });
+        child.on('error', () => {});
+        child.unref();
+      } catch {
+        // Ignore browser launch errors in headless environments
+      }
+    }
+
+    await new Promise<void>((resolve) => {
+      const shutdown = () => {
+        running.close().finally(() => resolve());
+      };
+      process.once('SIGINT', shutdown);
+      process.once('SIGTERM', shutdown);
+    });
   });
 
 program.parseAsync(process.argv).catch((err) => {

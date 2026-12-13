@@ -164,7 +164,9 @@ async function prepareSiteData(options: {
     config.theme.colorScheme = resolvedTheme.defaults.colorScheme;
   }
 
-  const files = await readBookmarkDirectory(options.inputDir);
+  const files = await readBookmarkDirectory(options.inputDir, {
+    excludeDir: config.tags?.generatedDir,
+  });
   const { tree } = parseBookmarkRepoFiles(files, 'bookmarks');
 
   const urlsToEnrich: string[] = [];
@@ -193,6 +195,8 @@ async function prepareSiteData(options: {
     autoTags: config.enrichment.autoTags,
     autoTagRules: config.enrichment.autoTagRules,
     linkHealthByUrl,
+    zones: config.tags?.zones,
+    uncategorizedFolder: config.tags?.uncategorizedFolder,
   });
 
   let customCssContent: string | undefined;
@@ -258,6 +262,7 @@ async function prepareSiteData(options: {
     flatFolders: builtTree.flatFolders,
     allBookmarks: builtTree.allBookmarks,
     tags: builtTree.tags,
+    zones: builtTree.zones,
     contributors: builtTree.contributors,
     themeName: resolvedTheme.name,
     replaceBaseCss: resolvedTheme.mode === 'replace',

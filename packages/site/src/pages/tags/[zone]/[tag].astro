@@ -1,0 +1,104 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import BookmarkItem from '../../../components/BookmarkItem.astro';
+import ViewControls from '../../../components/ViewControls.astro';
+import { siteData, tagHref, withBase, zoneTagHref } from '../../../lib/data.js';
+import type { ZoneSummary, ZoneTagSummary } from '../../../types.js';
+
+export function getStaticPaths() {
+  const paths: Array<{
+    params: { zone: string; tag: string };
+    props: { zoneSummary: ZoneSummary; tagSummary: ZoneTagSummary };
+  }> = [];
+
+  for (const zoneSummary of siteData.zones) {
+    for (const tagSummary of zoneSummary.tags) {
+      paths.push({
+        params: { zone: zoneSummary.slug, tag: tagSummary.slug },
+        props: { zoneSummary, tagSummary },
+      });
+    }
+  }
+  return paths;
+}
+
+interface Props {
+  zoneSummary: ZoneSummary;
+  tagSummary: ZoneTagSummary;
+}
+
+const { zoneSummary, tagSummary } = Astro.props;
+const zoneKeys = new Set(siteData.zones.map((z) => z.zone.toLowerCase()));
+const zoneSlugLower = zoneSummary.zone.toLowerCase();
+
+const bookmarks = siteData.allBookmarks.filter((b) => {
+  const lowerTags = b.tags.map((t) => t.toLowerCase());
+  if (!lowerTags.includes(zoneSlugLower)) return false;
+  if (tagSummary.isUncategorized) {
+    return lowerTags.every((t) => zoneKeys.has(t));
+  }
+  return lowerTags.includes(tagSummary.tag.toLowerCase());
+});
+
+const label = tagSummary.isUncategorized ? 'Uncategorized' : `#${tagSummary.tag}`;
+---
+
+<BaseLayout
+  title={`#${zoneSummary.zone} / ${label}`}
+  description={`Bookmarks in zone #${zoneSummary.zone} tagged ${label}`}
+  activeNav="tags"
+  indexForSearch={false}
+>
+  <nav class="breadcrumbs" aria-label="Breadcrumbs">
+    <a href={withBase('')}>{siteData.root.title || 'Home'}</a>
+    <span aria-hidden="true">/</span>
+    <a href={withBase('tags/')}>Tags</a>
+    <span aria-hidden="true">/</span>
+    <a href={tagHref(zoneSummary.slug)}>#{zoneSummary.zone}</a>
+    <span aria-hidden="true">/</span>
+    <span>{label}</span>
+  </nav>
+
+  <header class="page-header">
+    <div class="page-header-row">
+      <h1 class="page-title">
+        #{zoneSummary.zone} <span class="muted">/</span> {label}
+      </h1>
+    </div>
+    <p class="page-subtitle">
+      {bookmarks.length} bookmark{bookmarks.length === 1 ? '' : 's'}
+    </p>
+  </header>
+
+  {zoneSummary.tags.length > 0 && (
+    <div class="zone-subtags zone-subtags-bar" aria-label="Zone sub-tags">
+      {zoneSummary.tags.map((sub) => (
+        <a
+          href={zoneTagHref(zoneSummary.slug, sub.slug)}
+          class:list={[
+            'zone-subtag-pill',
+            {
+              'is-uncategorized': sub.isUncategorized,
+              'is-active': sub.slug === tagSummary.slug,
+            },
+          ]}
+        >
+          <span>{sub.isUncategorized ? 'Uncategorized' : `#${sub.tag}`}</span>
+          <span class="nav-count">{sub.count}</span>
+        </a>
+      ))}
+    </div>
+  )}
+
+  <ViewControls />
+
+  <div
+    class="bookmark-collection"
+    data-bookmark-collection
+    data-view={siteData.config.theme.defaultView}
+  >
+    {bookmarks.map((bm) => (
+      <BookmarkItem bookmark={bm} showFolder={true} />
+    ))}
+  </div>
+</BaseLayout>

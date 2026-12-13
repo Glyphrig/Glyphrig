@@ -105,10 +105,18 @@ export function formatBookmarkLines(entry: BookmarkEntry): string[] {
 function buildFrontmatter(
   folder: FolderNode,
   existingDoc?: ParsedFolderDocument,
+  extraFrontmatter?: Record<string, unknown>,
 ): string {
   const fm: Record<string, unknown> = {};
   if (existingDoc) {
     for (const [key, value] of Object.entries(existingDoc.extraFrontmatter)) {
+      if (value !== undefined) {
+        fm[key] = value;
+      }
+    }
+  }
+  if (extraFrontmatter) {
+    for (const [key, value] of Object.entries(extraFrontmatter)) {
       if (value !== undefined) {
         fm[key] = value;
       }
@@ -200,10 +208,13 @@ function collapseExcessBlankLines(lines: string[]): string[] {
 export function serializeFolderMarkdown(
   folder: FolderNode,
   existingDoc?: ParsedFolderDocument,
-  options: { preserveExistingMetadata?: boolean } = {},
+  options: {
+    preserveExistingMetadata?: boolean;
+    extraFrontmatter?: Record<string, unknown>;
+  } = {},
 ): string {
   const preserveExistingMetadata = options.preserveExistingMetadata ?? true;
-  const frontmatter = buildFrontmatter(folder, existingDoc);
+  const frontmatter = buildFrontmatter(folder, existingDoc, options.extraFrontmatter);
   const sortedBookmarks = [...folder.bookmarks].sort((a, b) => a.order - b.order);
 
   // Build queue of existing bookmarks by normalizedUrl to carry over rich metadata
@@ -330,7 +341,10 @@ export function serializeBookmarkTree(
   tree: BookmarkTree,
   rootDir = 'bookmarks',
   existingDocs?: Map<string, ParsedFolderDocument>,
-  options: { preserveExistingMetadata?: boolean } = {},
+  options: {
+    preserveExistingMetadata?: boolean;
+    extraFrontmatter?: Record<string, unknown>;
+  } = {},
 ): Map<string, string> {
   const cleanRoot = normalizeRepoRootDir(rootDir);
   const files = new Map<string, string>();

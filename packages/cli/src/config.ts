@@ -130,6 +130,83 @@ const GlyphrigConfigSchema = z.object({
       allowPrivateUrls: z.boolean().default(false),
     })
     .default({ allowPrivateUrls: false }),
+  tags: z
+    .object({
+      generatedDir: z
+        .string()
+        .default('tags')
+        .transform((val, ctx) => {
+          const cleaned = val
+            .trim()
+            .replace(/\\/g, '/')
+            .replace(/^\/+|\/+$/g, '');
+          if (!cleaned) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: 'tags.generatedDir must not be empty',
+            });
+            return z.NEVER;
+          }
+          const segments = cleaned.split('/').filter(Boolean);
+          if (
+            segments.length === 0 ||
+            segments.some((s) => s === '.' || s === '..' || s.startsWith('.'))
+          ) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: 'tags.generatedDir must be a safe relative folder path without "." or ".."',
+            });
+            return z.NEVER;
+          }
+          return segments.join('/');
+        }),
+      zones: z
+        .array(z.string())
+        .default([])
+        .transform((items) => {
+          const seen = new Set<string>();
+          const out: string[] = [];
+          for (const raw of items) {
+            const label = raw.trim().replace(/^#+/, '');
+            if (!label) continue;
+            const slug = label
+              .toLowerCase()
+              .replace(/[^a-z0-9_./-]+/g, '-')
+              .replace(/\/+/g, '/')
+              .replace(/^[-/]+|[-/]+$/g, '');
+            if (!slug || seen.has(slug)) continue;
+            seen.add(slug);
+            out.push(label);
+          }
+          return out;
+        }),
+      uncategorizedFolder: z
+        .string()
+        .default('uncategorized')
+        .transform((val, ctx) => {
+          const slug = val
+            .trim()
+            .replace(/^#+/, '')
+            .toLowerCase()
+            .replace(/[^a-z0-9_-]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+          if (!slug || slug === '.' || slug === '..') {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: 'tags.uncategorizedFolder must be a valid folder slug',
+            });
+            return z.NEVER;
+          }
+          return slug;
+        }),
+      includeFlatTags: z.boolean().default(true),
+    })
+    .default({
+      generatedDir: 'tags',
+      zones: [],
+      uncategorizedFolder: 'uncategorized',
+      includeFlatTags: true,
+    }),
 });
 
 export function normalizeSiteBase(rawBase?: string): string {
@@ -304,6 +381,7 @@ export async function loadGlyphrigConfig(
     enrichment: parsed.enrichment,
     pwa: parsed.pwa,
     safety: parsed.safety,
+    tags: parsed.tags,
     ...(collaboration ? { collaboration } : {}),
   };
 

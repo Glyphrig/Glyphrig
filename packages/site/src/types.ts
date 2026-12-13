@@ -1,4 +1,4 @@
-import type { AutoTagRule, BookmarkEntry, ForgeKind, SyncMode } from '@glyphrig/core';
+import type { AutoTagRule, BookmarkEntry, ForgeKind, SyncMode, TaggingConfig } from '@glyphrig/core';
 
 export type ColorSchemePreference = 'system' | 'light' | 'dark';
 export type ThemeMode = 'extend' | 'replace' | 'astro';
@@ -58,6 +58,7 @@ export interface SiteConfig {
   safety?: {
     allowPrivateUrls: boolean;
   };
+  tags?: TaggingConfig;
 }
 
 export interface EnrichedBookmark extends BookmarkEntry {
@@ -102,6 +103,21 @@ export interface TagSummary {
   tag: string;
   slug: string;
   count: number;
+  isZone?: boolean;
+}
+
+export interface ZoneTagSummary {
+  tag: string;
+  slug: string;
+  count: number;
+  isUncategorized?: boolean;
+}
+
+export interface ZoneSummary {
+  zone: string;
+  slug: string;
+  count: number;
+  tags: ZoneTagSummary[];
 }
 
 export interface GlyphrigSiteData {
@@ -110,6 +126,7 @@ export interface GlyphrigSiteData {
   flatFolders: EnrichedFolderNode[];
   allBookmarks: EnrichedBookmark[];
   tags: TagSummary[];
+  zones: ZoneSummary[];
   contributors: ContributorSummary[];
   themeName: string;
   themeCssContent?: string;

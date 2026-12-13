@@ -6,5 +6,8 @@ export * from './init.js';
 export * from './link-health.js';
 export * from './loader.js';
 export * from './sw-generator.js';
+export * from './studio-server.js';
+export * from './studio-ui.js';
+export * from './tags-sync.js';
 export * from './theme.js';
 export * from './astro-runner.js';

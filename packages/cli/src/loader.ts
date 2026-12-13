@@ -2,7 +2,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   applyAutoTagRules,
+  DEFAULT_TAGGING_CONFIG,
   inspectUrlSafety,
+  normalizeGeneratedDir,
+  normalizeTagSlug,
   normalizeUserList,
   parseBookmarkRepoFiles,
   serializeFolderMarkdown,
@@ -15,6 +18,8 @@ import type {
   EnrichedBookmark,
   EnrichedFolderNode,
   TagSummary,
+  ZoneSummary,
+  ZoneTagSummary,
 } from '@glyphrig/site';
 import { marked } from 'marked';
 import type { EnrichedUrlMeta } from './enrich.js';
@@ -22,9 +27,15 @@ import type { LinkHealthRecord } from './link-health.js';
 import { loadGlyphrigConfig } from './config.js';
 import { resolveTheme } from './theme.js';
 
-export async function readBookmarkDirectory(inputDir: string): Promise<Map<string, string>> {
+export async function readBookmarkDirectory(
+  inputDir: string,
+  options?: { excludeDir?: string },
+): Promise<Map<string, string>> {
   const files = new Map<string, string>();
   const resolvedInput = path.resolve(inputDir);
+  const excludedRel = options?.excludeDir
+    ? normalizeGeneratedDir(options.excludeDir)
+    : undefined;
 
   async function walk(currentDir: string, relPrefix: string): Promise<void> {
     const entries = await fs.readdir(currentDir, { withFileTypes: true });
@@ -34,6 +45,12 @@ export async function readBookmarkDirectory(inputDir: string): Promise<Map<strin
       if (entry.name.startsWith('.')) continue;
       const absPath = path.join(currentDir, entry.name);
       const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+      if (
+        excludedRel &&
+        (relPath === excludedRel || relPath.startsWith(`${excludedRel}/`))
+      ) {
+        continue;
+      }
 
       if (entry.isDirectory()) {
         await walk(absPath, relPath);
@@ -205,12 +222,15 @@ export function buildEnrichedSiteTree(
     autoTags: boolean;
     autoTagRules?: AutoTagRule[];
     linkHealthByUrl?: Map<string, LinkHealthRecord>;
+    zones?: string[];
+    uncategorizedFolder?: string;
   },
 ): {
   root: EnrichedFolderNode;
   flatFolders: EnrichedFolderNode[];
   allBookmarks: EnrichedBookmark[];
   tags: TagSummary[];
+  zones: ZoneSummary[];
   contributors: ContributorSummary[];
 } {
   const flatFolders: EnrichedFolderNode[] = [];
@@ -328,6 +348,17 @@ export function buildEnrichedSiteTree(
 
   const root = convertFolder(tree.root, []);
 
+  const zoneDisplayBySlug = new Map<string, string>();
+  for (const rawZone of options.zones ?? []) {
+    const label = rawZone.trim().replace(/^#+/, '');
+    const slug = normalizeTagSlug(label);
+    if (!slug || zoneDisplayBySlug.has(slug)) continue;
+    zoneDisplayBySlug.set(slug, label || slug);
+  }
+  const uncategorizedSlug =
+    normalizeTagSlug(options.uncategorizedFolder ?? DEFAULT_TAGGING_CONFIG.uncategorizedFolder) ||
+    DEFAULT_TAGGING_CONFIG.uncategorizedFolder;
+
   const usedTagSlugs = new Set<string>();
   const tags: TagSummary[] = [...tagCounts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
@@ -335,7 +366,64 @@ export function buildEnrichedSiteTree(
       tag,
       slug: slugifyTagForRoute(tag, usedTagSlugs),
       count,
+      ...(zoneDisplayBySlug.has(normalizeTagSlug(tag)) ? { isZone: true } : {}),
     }));
+
+  const tagSlugLookup = new Map<string, string>();
+  for (const t of tags) {
+    tagSlugLookup.set(normalizeTagSlug(t.tag), t.slug);
+  }
+
+  const zones: ZoneSummary[] = [];
+  const usedZoneSlugs = new Set<string>();
+  for (const [zoneNorm, zoneLabel] of zoneDisplayBySlug.entries()) {
+    const zoneRouteSlug =
+      tagSlugLookup.get(zoneNorm) ?? slugifyTagForRoute(zoneNorm, usedZoneSlugs);
+    usedZoneSlugs.add(zoneRouteSlug);
+
+    const subTagCounts = new Map<string, number>();
+    let zoneCount = 0;
+    let uncategorizedCount = 0;
+
+    for (const bm of allBookmarks) {
+      const bmTagSlugs = [...new Set(bm.tags.map(normalizeTagSlug).filter(Boolean))];
+      if (!bmTagSlugs.includes(zoneNorm)) continue;
+      zoneCount++;
+      const regularTags = bmTagSlugs.filter((t) => !zoneDisplayBySlug.has(t));
+      if (regularTags.length === 0) {
+        uncategorizedCount++;
+      } else {
+        for (const subTag of regularTags) {
+          subTagCounts.set(subTag, (subTagCounts.get(subTag) ?? 0) + 1);
+        }
+      }
+    }
+
+    const usedSubSlugs = new Set<string>();
+    const zoneTags: ZoneTagSummary[] = [...subTagCounts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([tag, count]) => ({
+        tag,
+        slug: slugifyTagForRoute(tag, usedSubSlugs),
+        count,
+      }));
+
+    if (uncategorizedCount > 0) {
+      zoneTags.push({
+        tag: uncategorizedSlug,
+        slug: slugifyTagForRoute(uncategorizedSlug, usedSubSlugs),
+        count: uncategorizedCount,
+        isUncategorized: true,
+      });
+    }
+
+    zones.push({
+      zone: zoneLabel,
+      slug: zoneRouteSlug,
+      count: zoneCount,
+      tags: zoneTags,
+    });
+  }
 
   const usedUserSlugs = new Set<string>();
   const contributors: ContributorSummary[] = [...contributorUrls.entries()]
@@ -346,7 +434,7 @@ export function buildEnrichedSiteTree(
       count: urlSet.size,
     }));
 
-  return { root, flatFolders, allBookmarks, tags, contributors };
+  return { root, flatFolders, allBookmarks, tags, zones, contributors };
 }
 
 export interface CrossFolderDuplicate {
@@ -414,9 +502,22 @@ export async function validateBookmarksRepo(options: {
   let bookmarkCount = 0;
   const allowPrivateUrls = options.allowPrivateUrls ?? configAllowPrivateUrls;
   const foldersByUrl = new Map<string, { url: string; folders: Set<string> }>();
+  let generatedDir: string | undefined;
 
   try {
-    const files = await readBookmarkDirectory(path.resolve(cwd, options.inputDir));
+    const cfgForExclude = await loadGlyphrigConfig({
+      configPath: options.configPath,
+      cwd,
+    });
+    generatedDir = cfgForExclude.config.tags?.generatedDir;
+  } catch {
+    // Error already captured in config validation block above
+  }
+
+  try {
+    const files = await readBookmarkDirectory(path.resolve(cwd, options.inputDir), {
+      excludeDir: generatedDir,
+    });
     if (files.size === 0) {
       warnings.push(`No README.md bookmark files found under ${options.inputDir}.`);
     }
@@ -519,7 +620,9 @@ export async function applyAutoTagRulesToRepo(options: {
     return { rulesCount: 0, bookmarksUpdated: 0, filesUpdated: [] };
   }
 
-  const files = await readBookmarkDirectory(inputDir);
+  const files = await readBookmarkDirectory(inputDir, {
+    excludeDir: config.tags?.generatedDir,
+  });
   const parsed = parseBookmarkRepoFiles(files, 'bookmarks');
   let bookmarksUpdated = 0;
   const modifiedFolders: FolderNode[] = [];

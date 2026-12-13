@@ -73,6 +73,10 @@ export function tagHref(tagSlug: string): string {
   return withBase(`tags/${encodeURIComponent(tagSlug)}/`);
 }
 
+export function zoneTagHref(zoneSlug: string, tagSlug: string): string {
+  return withBase(`tags/${encodeURIComponent(zoneSlug)}/${encodeURIComponent(tagSlug)}/`);
+}
+
 export function contributorHref(userSlug: string): string {
   return withBase(`u/${encodeURIComponent(userSlug)}/`);
 }
