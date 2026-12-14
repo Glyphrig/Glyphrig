@@ -34,7 +34,7 @@ const program = new Command();
 program
   .name('glyphrig')
   .description('Scaffold, build, preview, and validate a static Glyphrig bookmark directory site.')
-  .version('0.4.0');
+  .version('0.6.1');
 
 async function promptInitOptions(
   dirArg: string,
