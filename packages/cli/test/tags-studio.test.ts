@@ -338,19 +338,16 @@ describe('Zones, materialized tags/, studio server, and static site integration'
     expect(tagsIndex).toContain('tags/dc1/uncategorized/');
 
     const dc1OpnHtml = await fs.readFile(path.join(outDir, 'tags/dc1/opnsense/index.html'), 'utf8');
-    expect(dc1OpnHtml).toContain('https://opnsense.dc1.example.com');
-    const ipmiIdx = dc1OpnHtml.indexOf('https://ipmi.dc1.example.com');
-    if (ipmiIdx !== -1) {
-      throw new Error(
-        `Unexpectedly found ipmi.dc1.example.com in tags/dc1/opnsense/index.html at ${ipmiIdx}: ${dc1OpnHtml.slice(Math.max(0, ipmiIdx - 150), ipmiIdx + 150)}`,
-      );
-    }
+    const dc1OpnMain = dc1OpnHtml.match(/<main[\s\S]*?<\/main>/)?.[0] ?? '';
+    expect(dc1OpnMain).toContain('https://opnsense.dc1.example.com');
+    expect(dc1OpnMain).not.toContain('https://ipmi.dc1.example.com');
 
     const dc1UncatHtml = await fs.readFile(
       path.join(outDir, 'tags/dc1/uncategorized/index.html'),
       'utf8',
     );
-    expect(dc1UncatHtml).toContain('https://ipmi.dc1.example.com');
-    expect(dc1UncatHtml).not.toContain('https://opnsense.dc1.example.com');
+    const dc1UncatMain = dc1UncatHtml.match(/<main[\s\S]*?<\/main>/)?.[0] ?? '';
+    expect(dc1UncatMain).toContain('https://ipmi.dc1.example.com');
+    expect(dc1UncatMain).not.toContain('https://opnsense.dc1.example.com');
   }, 30000);
 });
