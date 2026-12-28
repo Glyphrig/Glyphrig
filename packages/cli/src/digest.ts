@@ -6,8 +6,10 @@ import {
   type BookmarkEntry,
   type FolderNode,
 } from '@glyphrig/core';
+import type { DigestSponsor } from '@glyphrig/site';
 import { loadGlyphrigConfig } from './config.js';
 import { readBookmarkDirectory } from './loader.js';
+import { loadSponsorsConfig } from './monetization.js';
 
 export type DigestFormat = 'markdown' | 'slack' | 'discord' | 'matrix' | 'json';
 
@@ -42,6 +44,7 @@ export interface BookmarksDigestData {
   recentBookmarks: DigestBookmarkItem[];
   popularBookmarks: DigestBookmarkItem[];
   topContributors: Array<{ username: string; count: number }>;
+  digestSponsor?: DigestSponsor;
 }
 
 export interface GenerateDigestOptions {
@@ -69,12 +72,19 @@ export async function generateBookmarksDigest(
 
   let siteTitle = 'Glyphrig Bookmarks';
   let siteUrl: string | undefined;
+  let digestSponsor: DigestSponsor | undefined;
   try {
     const cfgRes = await loadGlyphrigConfig({ configPath: options.configPath, cwd });
     siteTitle = cfgRes.config.site.title;
     siteUrl = cfgRes.config.site.url;
   } catch {
     // Allow running without config file
+  }
+  try {
+    const monetization = await loadSponsorsConfig(cwd, { now });
+    digestSponsor = monetization?.digestSponsor;
+  } catch {
+    // Ignore invalid/missing sponsors config during digest
   }
 
   const files = await readBookmarkDirectory(inputDir);
@@ -153,6 +163,7 @@ export async function generateBookmarksDigest(
     recentBookmarks,
     popularBookmarks,
     topContributors,
+    ...(digestSponsor ? { digestSponsor } : {}),
   };
 }
 
@@ -255,6 +266,14 @@ export function formatBookmarksDigest(
       );
     }
 
+    if (data.digestSponsor && isSafeHttpUrl(data.digestSponsor.url)) {
+      const label = data.digestSponsor.label || 'Sponsor';
+      lines.push(
+        '',
+        `> **${label}:** ${data.digestSponsor.text} — ${escapeMarkdownLink(data.digestSponsor.url, data.digestSponsor.url)}`,
+      );
+    }
+
     return lines.join('\n').trim() + '\n';
   }
 
@@ -307,6 +326,17 @@ export function formatBookmarksDigest(
       }
     }
 
+    if (data.digestSponsor && isSafeHttpUrl(data.digestSponsor.url)) {
+      const label = escapeSlackText(data.digestSponsor.label || 'Sponsor');
+      blocks.push({
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `*${label}:* ${escapeSlackText(data.digestSponsor.text)} — <${escapeSlackText(data.digestSponsor.url)}|Learn more>`,
+        },
+      });
+    }
+
     return JSON.stringify({ text: heading, blocks }, null, 2);
   }
 
@@ -333,6 +363,13 @@ export function formatBookmarksDigest(
       if (value) {
         fields.push({ name: 'Most Saved', value });
       }
+    }
+    if (data.digestSponsor && isSafeHttpUrl(data.digestSponsor.url)) {
+      const label = data.digestSponsor.label || 'Sponsor';
+      fields.push({
+        name: label.slice(0, 256),
+        value: `${data.digestSponsor.text} — ${escapeMarkdownLink('Learn more', data.digestSponsor.url)}`.slice(0, 1024),
+      });
     }
     return JSON.stringify(
       {
@@ -361,9 +398,13 @@ export function formatBookmarksDigest(
       return `<li><a href="${escapeHtml(bm.url)}">${escapeHtml(bm.title)}</a>${note ? ` — ${escapeHtml(note)}` : ''}</li>`;
     })
     .join('');
+  const sponsorHtml =
+    data.digestSponsor && isSafeHttpUrl(data.digestSponsor.url)
+      ? `<p><strong>${escapeHtml(data.digestSponsor.label || 'Sponsor')}:</strong> ${escapeHtml(data.digestSponsor.text)} — <a href="${escapeHtml(data.digestSponsor.url)}">Learn more</a></p>`
+      : '';
   const formattedBody = htmlItems
-    ? `<h3>${escapeHtml(heading)}</h3><ul>${htmlItems}</ul>`
-    : `<h3>${escapeHtml(heading)}</h3><p>No new bookmarks since ${escapeHtml(data.sinceDate)}.</p>`;
+    ? `<h3>${escapeHtml(heading)}</h3><ul>${htmlItems}</ul>${sponsorHtml}`
+    : `<h3>${escapeHtml(heading)}</h3><p>No new bookmarks since ${escapeHtml(data.sinceDate)}.</p>${sponsorHtml}`;
   return JSON.stringify(
     {
       msgtype: 'm.notice',

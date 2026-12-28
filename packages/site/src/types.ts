@@ -61,6 +61,49 @@ export interface SiteConfig {
   tags?: TaggingConfig;
 }
 
+export interface SponsorPin {
+  id: string;
+  title: string;
+  url: string;
+  description: string;
+  badge?: string;
+  ctaLabel?: string;
+  folders?: string[];
+  tags?: string[];
+  expiresOn?: string;
+}
+
+export interface AffiliateRule {
+  domain: string;
+  params: Record<string, string>;
+  label?: string;
+}
+
+export interface HouseAd {
+  id: string;
+  title: string;
+  description: string;
+  url: string;
+  ctaLabel?: string;
+  badge?: string;
+}
+
+export interface DigestSponsor {
+  id: string;
+  label?: string;
+  text: string;
+  url: string;
+  expiresOn?: string;
+}
+
+export interface MonetizationConfig {
+  disclosureText?: string;
+  sponsors: SponsorPin[];
+  affiliates: AffiliateRule[];
+  houseAds: HouseAd[];
+  digestSponsor?: DigestSponsor;
+}
+
 export interface EnrichedBookmark extends BookmarkEntry {
   id: string;
   domain: string;
@@ -77,6 +120,8 @@ export interface EnrichedBookmark extends BookmarkEntry {
   savedBy: string[];
   globalSavedBy: string[];
   popularity: number;
+  isAffiliate?: boolean;
+  affiliateLabel?: string;
 }
 
 export interface ContributorSummary {
@@ -136,4 +181,5 @@ export interface GlyphrigSiteData {
   replaceBaseCss?: boolean;
   hasCustomFaviconAsset: boolean;
   generatedAt: string;
+  monetization?: MonetizationConfig;
 }

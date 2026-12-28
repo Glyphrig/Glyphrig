@@ -1,0 +1,29 @@
+---
+import type { SponsorPin } from '../types.js';
+import { isSafeHttpUrl } from '../lib/data.js';
+
+interface Props {
+  sponsor: SponsorPin;
+}
+
+const { sponsor } = Astro.props;
+const safeHref = isSafeHttpUrl(sponsor.url) ? sponsor.url : undefined;
+---
+
+{safeHref && (
+  <aside class="sponsored-pin" aria-label={`Sponsored: ${sponsor.title}`}>
+    <div class="sponsored-pin-head">
+      <span class="sponsored-badge">{sponsor.badge || 'Sponsored'}</span>
+      <span class="sponsored-pin-title">{sponsor.title}</span>
+    </div>
+    <p class="sponsored-pin-desc">{sponsor.description}</p>
+    <a
+      href={safeHref}
+      class="sponsored-pin-cta"
+      target="_blank"
+      rel="sponsored nofollow noopener noreferrer"
+    >
+      {sponsor.ctaLabel || 'Learn more'} →
+    </a>
+  </aside>
+)}

@@ -1,6 +1,8 @@
 ---
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import BookmarkItem from '../../../components/BookmarkItem.astro';
+import SponsoredPinCard from '../../../components/SponsoredPinCard.astro';
+import AffiliateDisclosureBanner from '../../../components/AffiliateDisclosureBanner.astro';
 import ViewControls from '../../../components/ViewControls.astro';
 import { siteData, tagHref, withBase, zoneTagHref } from '../../../lib/data.js';
 import type { ZoneSummary, ZoneTagSummary } from '../../../types.js';
@@ -41,6 +43,15 @@ const bookmarks = siteData.allBookmarks.filter((b) => {
 });
 
 const label = tagSummary.isUncategorized ? 'Uncategorized' : `#${tagSummary.tag}`;
+const tagLower = tagSummary.tag.toLowerCase();
+const matchingSponsors = (siteData.monetization?.sponsors ?? []).filter((s) => {
+  if (s.folders?.includes('*')) return true;
+  if (!s.tags || s.tags.length === 0) return false;
+  return s.tags.some(
+    (t) => t.toLowerCase() === zoneSlugLower || t.toLowerCase() === tagLower,
+  );
+});
+const hasAffiliateLinks = bookmarks.some((bm) => bm.isAffiliate);
 ---
 
 <BaseLayout
@@ -89,6 +100,12 @@ const label = tagSummary.isUncategorized ? 'Uncategorized' : `#${tagSummary.tag}
       ))}
     </div>
   )}
+
+  <AffiliateDisclosureBanner hasAffiliateLinks={hasAffiliateLinks} />
+
+  {matchingSponsors.map((sponsor) => (
+    <SponsoredPinCard sponsor={sponsor} />
+  ))}
 
   <ViewControls />
 

@@ -1,6 +1,8 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BookmarkItem from '../../components/BookmarkItem.astro';
+import SponsoredPinCard from '../../components/SponsoredPinCard.astro';
+import AffiliateDisclosureBanner from '../../components/AffiliateDisclosureBanner.astro';
 import ViewControls from '../../components/ViewControls.astro';
 import {
   collectTagsInBookmarks,
@@ -28,6 +30,11 @@ const breadcrumbs = getFolderBreadcrumbs(folder);
 const folderTags = collectTagsInBookmarks(folder.bookmarks);
 const feedUrl = folderFeedHref(folder.path);
 const contributorSlugMap = new Map(siteData.contributors.map((c) => [c.username, c.slug]));
+const matchingSponsors = (siteData.monetization?.sponsors ?? []).filter((s) => {
+  if (!s.folders || s.folders.length === 0) return false;
+  return s.folders.includes('*') || s.folders.includes(folder.path);
+});
+const hasAffiliateLinks = folder.bookmarks.some((bm) => bm.isAffiliate);
 ---
 
 <BaseLayout
@@ -96,6 +103,12 @@ const contributorSlugMap = new Map(siteData.contributors.map((c) => [c.username,
       </div>
     </section>
   )}
+
+  <AffiliateDisclosureBanner hasAffiliateLinks={hasAffiliateLinks} />
+
+  {matchingSponsors.map((sponsor) => (
+    <SponsoredPinCard sponsor={sponsor} />
+  ))}
 
   <ViewControls tags={folderTags} />
 

@@ -1,0 +1,19 @@
+---
+import { siteData } from '../lib/data.js';
+
+interface Props {
+  hasAffiliateLinks: boolean;
+}
+
+const { hasAffiliateLinks } = Astro.props;
+const text =
+  siteData.config &&
+  (siteData.monetization?.disclosureText ||
+    'Disclosure: Some links on this page are partner or affiliate links. We may earn a commission at no extra cost to you.');
+---
+
+{hasAffiliateLinks && (
+  <p class="affiliate-disclosure" role="note">
+    {text}
+  </p>
+)}

@@ -165,11 +165,17 @@ export function buildRssXml(params: {
     })
     .join('\n');
 
+  const sponsor = siteData.monetization?.digestSponsor;
+  const channelDesc =
+    sponsor && isSafeHttpUrl(sponsor.url)
+      ? `${params.description} | ${sponsor.label || 'Sponsor'}: ${sponsor.text} (${sponsor.url})`
+      : params.description;
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
   <channel>
     <title>${escapeXml(params.title)}</title>
-    <description>${escapeXml(params.description)}</description>
+    <description>${escapeXml(channelDesc)}</description>
     <link>${escapeXml(params.link)}</link>
     <lastBuildDate>${new Date(siteData.generatedAt).toUTCString()}</lastBuildDate>
 ${xmlItems}

@@ -1101,3 +1101,90 @@ dialog.glyphrig-dialog::backdrop {
   border-color: var(--accent);
   color: #ffffff;
 }
+
+/* Static Monetization (Sponsors, Affiliate Disclosure, House Ads) */
+.sponsored-pin {
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  border-radius: var(--radius);
+  padding: 0.9rem 1.05rem;
+  margin-bottom: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.sponsored-pin-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.sponsored-badge,
+.bm-partner-badge,
+.house-ad-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--border));
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sponsored-pin-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.sponsored-pin-desc {
+  margin: 0;
+  font-size: 0.87rem;
+  color: var(--ink-muted);
+}
+
+.sponsored-pin-cta,
+.house-ad-cta {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+  align-self: flex-start;
+}
+
+.affiliate-disclosure {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.55rem 0.85rem;
+  margin: 0 0 1rem;
+}
+
+.house-ad-card {
+  margin-top: auto;
+  padding: 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.house-ad-title {
+  font-size: 0.9rem;
+}
+
+.house-ad-desc {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}

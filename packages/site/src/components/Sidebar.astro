@@ -1,5 +1,6 @@
 ---
 import FolderTreeNav from './FolderTreeNav.astro';
+import HouseAdBanner from './HouseAdBanner.astro';
 import { isQuickAddUiEnabled, siteData, withBase } from '../lib/data.js';
 
 interface Props {
@@ -93,6 +94,8 @@ const showQuickAddBtn = isQuickAddUiEnabled();
       </button>
     )}
   </div>
+
+  <HouseAdBanner />
 
   <div class="sidebar-footer">
     <a href={withBase('rss.xml')}>RSS</a>

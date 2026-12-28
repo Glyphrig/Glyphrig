@@ -69,7 +69,11 @@ const safeWaybackUrl = isSafeHttpUrl(bookmark.waybackUrl) ? bookmark.waybackUrl 
             href={safeHref}
             class="bm-link"
             target="_blank"
-            rel="noopener noreferrer"
+            rel={
+              bookmark.isAffiliate
+                ? 'sponsored nofollow noopener noreferrer'
+                : 'noopener noreferrer'
+            }
             data-bm-anchor
           >
             {bookmark.title}
@@ -155,6 +159,9 @@ const safeWaybackUrl = isSafeHttpUrl(bookmark.waybackUrl) ? bookmark.waybackUrl 
         >
           Archived snapshot
         </a>
+      )}
+      {bookmark.isAffiliate && (
+        <span class="bm-partner-badge">{bookmark.affiliateLabel || 'Partner link'}</span>
       )}
       {bookmark.added && <span class="bm-date">{bookmark.added}</span>}
     </div>

@@ -9,6 +9,7 @@ import { loadGlyphrigConfig } from './config.js';
 import { enrichBookmarks, type EnrichStats } from './enrich.js';
 import { loadLinkHealthCache } from './link-health.js';
 import { buildEnrichedSiteTree, readBookmarkDirectory } from './loader.js';
+import { applyMonetizationToTree, loadSponsorsConfig } from './monetization.js';
 import { generateServiceWorkerScript } from './sw-generator.js';
 import { applyBasePlaceholder, resolveTheme, type ResolvedTheme } from './theme.js';
 
@@ -199,6 +200,16 @@ async function prepareSiteData(options: {
     uncategorizedFolder: config.tags?.uncategorizedFolder,
   });
 
+  const monetization = await loadSponsorsConfig(options.cwd);
+  if (monetization && monetization.affiliates.length > 0) {
+    applyMonetizationToTree(
+      builtTree.root,
+      builtTree.flatFolders,
+      builtTree.allBookmarks,
+      monetization.affiliates,
+    );
+  }
+
   let customCssContent: string | undefined;
   if (config.theme.customCss) {
     const cssPath = path.resolve(options.cwd, config.theme.customCss);
@@ -272,6 +283,7 @@ async function prepareSiteData(options: {
     ...(customHeadContent ? { customHeadContent } : {}),
     hasCustomFaviconAsset,
     generatedAt: new Date().toISOString(),
+    ...(monetization ? { monetization } : {}),
   };
 
   return { siteData, enrichStats: enrichResult.stats, resolvedTheme, composedThemeCss };

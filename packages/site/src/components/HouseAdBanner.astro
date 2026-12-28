@@ -1,0 +1,46 @@
+---
+import { isSafeHttpUrl, siteData } from '../lib/data.js';
+
+const ads = siteData.monetization?.houseAds ?? [];
+
+function hashPath(input: string): number {
+  let hash = 0;
+  for (let i = 0; i < input.length; i += 1) {
+    hash = (hash * 31 + input.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
+
+const selected = ads.length > 0 ? ads[hashPath(Astro.url.pathname || '/') % ads.length] : undefined;
+
+function withHouseAdUtm(rawUrl: string, campaignId: string): string | undefined {
+  if (!isSafeHttpUrl(rawUrl)) return undefined;
+  try {
+    const u = new URL(rawUrl);
+    u.searchParams.set('utm_source', 'glyphrig');
+    u.searchParams.set('utm_medium', 'garden_house_ad');
+    u.searchParams.set('utm_campaign', campaignId);
+    return u.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+const href = selected ? withHouseAdUtm(selected.url, selected.id) : undefined;
+---
+
+{selected && href && (
+  <aside class="house-ad-card" aria-label={`Featured: ${selected.title}`}>
+    <span class="house-ad-badge">{selected.badge || 'From the maker'}</span>
+    <strong class="house-ad-title">{selected.title}</strong>
+    <p class="house-ad-desc">{selected.description}</p>
+    <a
+      href={href}
+      class="house-ad-cta"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {selected.ctaLabel || 'Explore'} →
+    </a>
+  </aside>
+)}

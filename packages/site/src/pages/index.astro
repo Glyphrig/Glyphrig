@@ -1,6 +1,8 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import BookmarkItem from '../components/BookmarkItem.astro';
+import SponsoredPinCard from '../components/SponsoredPinCard.astro';
+import AffiliateDisclosureBanner from '../components/AffiliateDisclosureBanner.astro';
 import ViewControls from '../components/ViewControls.astro';
 import {
   collectTagsInBookmarks,
@@ -15,6 +17,11 @@ const recentBookmarks = sortRecentBookmarks(siteData.allBookmarks).slice(0, 12);
 const homeBookmarks = root.bookmarks.length > 0 ? root.bookmarks : recentBookmarks;
 const showingRootLinks = root.bookmarks.length > 0;
 const tagsForControls = collectTagsInBookmarks(homeBookmarks);
+const activeSponsors = (siteData.monetization?.sponsors ?? []).filter((s) => {
+  if (!s.folders || s.folders.length === 0) return true;
+  return s.folders.includes('*') || s.folders.includes('/');
+});
+const hasAffiliateLinks = homeBookmarks.some((bm) => bm.isAffiliate);
 ---
 
 <BaseLayout
@@ -56,6 +63,10 @@ const tagsForControls = collectTagsInBookmarks(homeBookmarks);
     <h2 class="section-heading">
       {showingRootLinks ? root.title : 'Recently Added'}
     </h2>
+    <AffiliateDisclosureBanner hasAffiliateLinks={hasAffiliateLinks} />
+    {activeSponsors.map((sponsor) => (
+      <SponsoredPinCard sponsor={sponsor} />
+    ))}
     <ViewControls tags={tagsForControls} />
 
     {homeBookmarks.length > 0 ? (

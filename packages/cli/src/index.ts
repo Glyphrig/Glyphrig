@@ -5,6 +5,7 @@ export * from './importers.js';
 export * from './init.js';
 export * from './link-health.js';
 export * from './loader.js';
+export * from './monetization.js';
 export * from './sw-generator.js';
 export * from './studio-server.js';
 export * from './studio-ui.js';

@@ -1,6 +1,8 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BookmarkItem from '../../components/BookmarkItem.astro';
+import SponsoredPinCard from '../../components/SponsoredPinCard.astro';
+import AffiliateDisclosureBanner from '../../components/AffiliateDisclosureBanner.astro';
 import ViewControls from '../../components/ViewControls.astro';
 import { siteData, tagFeedHref, withBase, zoneTagHref } from '../../lib/data.js';
 import type { TagSummary } from '../../types.js';
@@ -22,6 +24,13 @@ const zoneSummary = summary.isZone
   ? siteData.zones.find((z) => z.slug === summary.slug)
   : undefined;
 const feedUrl = tagFeedHref(summary.slug);
+const tagLower = summary.tag.toLowerCase();
+const matchingSponsors = (siteData.monetization?.sponsors ?? []).filter((s) => {
+  if (s.folders?.includes('*')) return true;
+  if (!s.tags || s.tags.length === 0) return false;
+  return s.tags.some((t) => t.toLowerCase() === tagLower);
+});
+const hasAffiliateLinks = bookmarks.some((bm) => bm.isAffiliate);
 ---
 
 <BaseLayout
@@ -67,6 +76,12 @@ const feedUrl = tagFeedHref(summary.slug);
       ))}
     </div>
   )}
+
+  <AffiliateDisclosureBanner hasAffiliateLinks={hasAffiliateLinks} />
+
+  {matchingSponsors.map((sponsor) => (
+    <SponsoredPinCard sponsor={sponsor} />
+  ))}
 
   <ViewControls />
 
